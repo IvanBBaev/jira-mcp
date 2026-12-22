@@ -26,6 +26,7 @@ import {
   WRITE_CONFIRM_ENV_VAR,
   confirmQuote,
   confirmSummary,
+  createPlanStore,
   createWriteGate,
   noteBeforeState,
   writeConfirmSummary,
@@ -396,4 +397,90 @@ test('[CC-5239] the prompt never lets quoted text lead or break the layout', () 
     'Confirm WRITE jira_fx_x: POST /a b. This changes Jira.',
     'no body: the action line alone, path flattened',
   );
+});
+
+test('confirmation keeps non-JSON values inside a single quoted line', () => {
+  assert.equal(confirmQuote(undefined), '⟦null⟧');
+  assert.equal(confirmQuote(123n), '⟦123⟧');
+  assert.equal(
+    confirmQuote({
+      toJSON() {
+        throw new Error('unavailable');
+      },
+      toString: () => 'left⟧\nright',
+    }),
+    '⟦left right⟧',
+  );
+});
+
+test('query-only changes show the parameters below the confirmation action', () => {
+  const message = writeConfirmSummary('jira_fx_edit', {
+    method: 'PUT',
+    path: '/issue/ABC-1',
+    query: { notifyUsers: false },
+  });
+  const lines = message.split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[1] ?? '', /⟦\{"notifyUsers":false\}⟧$/);
+});
+
+for (const tool of [writeTool, deleteTool]) {
+  test(`a shared plan created without a question still requires consent for ${tool.name}`, async () => {
+    const store = createPlanStore();
+    const shared = { store, writeMode: 'apply', allowIrreversible: true } as const;
+    const planning = createWriteGate(shared);
+    const confirmer = scriptedConfirmer(false);
+    const applying = createWriteGate({ ...shared, writeConfirm: 'elicit', confirmer });
+    const fake = fakeJira();
+    const args = tool === writeTool ? { summary: 'Draft' } : { key: 'ABC-1' };
+    const id = planIdOf(await planning.execute(callOf(tool, args, {}, fake.fn)));
+    const result = await applying.execute(
+      callOf(tool, args, { apply: true, plan_id: id }, fake.fn),
+    );
+    assert.equal(result.error?.kind, 'write_gated');
+    assert.equal(confirmer.asked.length, 1);
+    assert.equal(
+      confirmer.asked[0]?.message,
+      tool === writeTool
+        ? `Confirm WRITE ${tool.name}. This changes Jira.`
+        : `Confirm IRREVERSIBLE ${tool.name}. Jira cannot undo this.`,
+    );
+    assert.deepEqual(unsafe(fake.routes()), []);
+    assert.equal(store.size, 0);
+  });
+}
+
+test('upload approval allows a fresh read and propagates an unrelated read failure', async () => {
+  const gate = gateOf('off', undefined);
+  const fake = createFakeJiraRequest();
+  const failure = new Error('Metadata unavailable');
+  fake.on('GET /rest/api/3/issue/ABC-1', jiraOk({ key: 'ABC-1' }));
+  const jira: JiraRequestFn = (req) =>
+    req.method === 'GET' && fake.calls.length > 0
+      ? Promise.reject(failure)
+      : fake.fn(req);
+  const upload: WriteGateCall = {
+    ...callOf(writeTool, { summary: 'Report' }, {}, jira),
+    async invoke(send) {
+      await send({ method: 'GET', path: '/issue/ABC-1' });
+      await send({
+        method: 'POST',
+        path: '/issue/ABC-1/attachments',
+        multipart: [
+          { field: 'file', filename: 'report.txt', bytes: new Uint8Array([1]) },
+        ],
+      });
+      return ok({ uploaded: true });
+    },
+  };
+  const id = planIdOf(await gate.execute(upload));
+  await assert.rejects(
+    gate.execute({
+      ...upload,
+      control: { apply: true, plan_id: id },
+    }),
+    (error: unknown) => error === failure,
+  );
+  assert.deepEqual(fake.routes(), ['GET /rest/api/3/issue/ABC-1']);
+  assert.equal(gate.outstandingPlans, 0);
 });
