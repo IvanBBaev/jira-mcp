@@ -9,6 +9,7 @@
     "src/testing/**",
     "src/core/fakes/**",
     "scripts/verify-live.mjs",
+    "scripts/rehearse-live.mjs",
     "scripts/fake-jira.mjs",
     "scripts/rehearse-datacenter.mjs",
     "scripts/agent-eval-model.mjs",
