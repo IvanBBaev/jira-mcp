@@ -330,6 +330,25 @@ test('[CC-1428] a prompt name declared twice or shared with a tool fails the bui
   );
 });
 
+test('[CC-1569] a prompt argument may declare completion but not also values', () => {
+  const target = {
+    name: 'target',
+    description: 'Project key.',
+    required: false,
+    completion: 'projectKey' as const,
+  };
+  assert.doesNotThrow(() =>
+    definePrompt(spec({ arguments: [...spec().arguments, target] })),
+  );
+  assert.throws(
+    () =>
+      definePrompt(
+        spec({ arguments: [...spec().arguments, { ...target, values: ['PROJ'] }] }),
+      ),
+    isConfigError(/"target" declares both values and completion/),
+  );
+});
+
 test('[CC-1569] a prompt argument offers only values it would accept', () => {
   const withValues = (values: readonly string[]): Partial<PromptSpec> => ({
     arguments: [
