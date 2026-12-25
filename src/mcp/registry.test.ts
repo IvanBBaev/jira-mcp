@@ -440,6 +440,35 @@ test('an unknown tool name is not_found, a disabled package is config', async ()
   assert.equal(registry.get('jira_capabilities')?.name, 'jira_capabilities');
 });
 
+const CLOUD_UNSERVED_SELECTIONS: readonly Settings['toolPackages'][] = [
+  ['all'],
+  ['core'],
+];
+
+for (const toolPackages of CLOUD_UNSERVED_SELECTIONS) {
+  const label = toolPackages.join(',');
+  test(`unserved Cloud tool outranks package selection (${label})`, async () => {
+    const adapter: JiraApi = { ...CLOUD_API, serves: new Set(['jira_capabilities']) };
+    const h = harness(settingsOf({ deployment: 'cloud', toolPackages }));
+    const registry = createRegistry(MANIFEST, { ...h.deps, api: adapter });
+
+    assert.equal(registry.has('jira_search'), false);
+    assert.equal(registry.excludedTools.get('jira_search'), 'deployment_unsupported');
+
+    const result = await registry.call('jira_search', { jql: 'x' });
+    const error = result.structuredContent.error;
+    assert.equal(error?.kind, 'unsupported');
+    assert.equal(error?.retryable, false);
+    assert.ok(error?.message.includes('Jira Cloud'));
+    const advice = `${error?.message ?? ''} ${error?.remediation ?? ''}`;
+    assert.equal(advice.includes('JIRA_TOOL_PACKAGES'), false);
+    assert.equal(h.jira.calls.length, 0);
+
+    assert.equal(registry.has('jira_capabilities'), true);
+    assert.equal(registry.get('jira_capabilities')?.name, 'jira_capabilities');
+  });
+}
+
 test('a write tool dropped by a read-only package answers write_gated', async () => {
   const h = harness(settingsOf({ packagesReadonly: ['issues-write'] }));
   const registry = createRegistry(MANIFEST, h.deps);
