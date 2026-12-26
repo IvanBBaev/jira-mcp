@@ -305,6 +305,31 @@ test('[CC-5299] a quota 429 with no reset instant opens no hold', async () => {
   });
 });
 
+test('expired quota reset never holds the next request', async () => {
+  for (const offset of [-1000, 0]) {
+    await withFetch(async (mock: FetchMock) => {
+      mock
+        .enqueue({
+          status: 429,
+          headers: {
+            'ratelimit-reason': 'jira-quota-global-based',
+            'x-ratelimit-reset': new Date(START_MS + offset).toISOString(),
+          },
+        })
+        .fallback({ json: { ok: true } });
+      const { request, clock } = harness();
+
+      const error = await rejects(clock, request(GET_ISSUE));
+      assert.equal(error.kind, 'rate_limited');
+      assert.equal(mock.requests.length, 1);
+
+      const response = await settle(clock, request(GET_ISSUE));
+      assert.equal(response.status, 200);
+      assert.equal(mock.requests.length, 2);
+    });
+  }
+});
+
 test('[CC-5300] a hold never outlasts one quota window, whatever the header says', async () => {
   await withFetch(async (mock: FetchMock) => {
     mock
