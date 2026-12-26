@@ -462,6 +462,43 @@ test('[CC-427] an issue list too large for one issue trims inside the issue it k
   }
 });
 
+test('truncateResult keeps a whole-string prefix of a nested matrix row within budget', () => {
+  const row = Array.from(
+    { length: 80 },
+    (_, i) => `row-${String(i).padStart(2, '0')}-${'x'.repeat(93)}`,
+  );
+  const snapshot = [...row];
+  const input = { matrix: [row], label: 'sample' };
+
+  const result = truncateResult(ok(input), 2500);
+
+  assert.ok(result.json.length <= 2500);
+  assert.equal(result.truncated, true);
+
+  const parsed = parse(result.json);
+  const truncation = parsed['_truncation'] as Record<string, unknown>;
+  assert.equal(typeof truncation, 'object');
+  assert.notEqual(truncation, null);
+  assert.equal(truncation['reason'], 'budget');
+  assert.equal(truncation['field'], 'data.matrix[0]');
+  assert.equal(truncation['of'], 80);
+
+  const data = parsed['data'] as Record<string, unknown>;
+  assert.equal(data['label'], 'sample');
+  assert.ok(Array.isArray(data['matrix']));
+  const matrix = data['matrix'] as unknown[];
+  assert.equal(matrix.length, 1);
+  assert.ok(Array.isArray(matrix[0]));
+  const kept = matrix[0] as unknown[];
+  assert.ok(kept.length > 0);
+  assert.ok(kept.length < row.length);
+  assert.deepEqual(kept, row.slice(0, kept.length));
+  assert.equal(truncation['dropped'], row.length - kept.length);
+
+  assert.deepEqual(row, snapshot);
+  assert.equal(input.matrix[0], row);
+});
+
 test('[CC-249] a small array is not the collection when the bulk is elsewhere', () => {
   // The bulk is 300 string-valued fields; the only arrays are the short
   // `fieldsRequested` and `expand`. Trimming either would misreport the request.
