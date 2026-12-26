@@ -970,6 +970,28 @@ test('[CC-205] an unsafe write whose 2xx body stalls says it was applied and is 
   assert.match(err.remediation ?? '', /Do not send it again/);
 });
 
+test('[CC-205] losing the response stream after a 201 never replays the create', async () => {
+  const err = await withRawFetch(
+    () => Promise.resolve(new Response(failingBody(), { status: 201 })),
+    async (calls) => {
+      const { request, clock, logger } = harness();
+      const failure = await rejects(
+        clock,
+        request({ method: 'POST', path: '/issue', body: { summary: 'x' } }),
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(logger.eventsOf('ambiguous_write').length, 1);
+      return failure;
+    },
+  );
+
+  assert.equal(err.kind, 'ambiguous_write');
+  assert.equal(err.httpStatus, 201);
+  assert.equal(err.retryable, false);
+  assert.match(err.message, /was applied .*response body failed in transit/);
+  assert.match(err.remediation ?? '', /Do not send it again/);
+});
+
 test('[CC-416] a caller cancel after a 2xx on an unsafe write says it was applied', async () => {
   const controller = new AbortController();
   const err = await withRawFetch(
