@@ -625,6 +625,31 @@ describe('createRedactor — credential-named keys', () => {
     });
   });
 
+  it('applies the same masking rules to Error extras as to ordinary metadata', () => {
+    const redactor = createRedactor();
+    const extras = {
+      clientSecret: '<sample>',
+      'x-api-key': '<sample>',
+      'set-cookie': ['sid=sample', 'theme=sample'],
+      httpStatus: 403,
+    };
+    const error = Object.assign(new Error('Denied'), extras);
+    const result = redactor.redact({ error });
+
+    assert.deepEqual(result, {
+      error: {
+        name: 'Error',
+        message: 'Denied',
+        clientSecret: DEFAULT_PLACEHOLDER,
+        'x-api-key': DEFAULT_PLACEHOLDER,
+        'set-cookie': [DEFAULT_PLACEHOLDER, DEFAULT_PLACEHOLDER],
+        httpStatus: 403,
+      },
+    });
+    assert.equal(error.clientSecret, '<sample>');
+    assert.deepEqual(error['set-cookie'], ['sid=sample', 'theme=sample']);
+  });
+
   it('redacts nested sensitive values in structured header metadata', () => {
     const redactor = createRedactor();
     const input = {

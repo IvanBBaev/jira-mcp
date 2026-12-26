@@ -485,7 +485,7 @@ export function createRedactor(config: RedactorConfig = {}): Redactor {
         // internals, and log events are metadata-only (OBSERVABILITY.md).
         for (const [key, item] of safeEntries(object)) {
           if (ERROR_INTRINSIC_KEYS.has(key)) continue;
-          setOwn(out, scrub(key), walk(item, depth + 1, seen));
+          setOwn(out, scrub(key), maskByKey(key, item) ?? walk(item, depth + 1, seen));
         }
         return out;
       }
