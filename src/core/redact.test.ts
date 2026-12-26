@@ -625,6 +625,36 @@ describe('createRedactor — credential-named keys', () => {
     });
   });
 
+  it('redacts nested sensitive values in structured header metadata', () => {
+    const redactor = createRedactor();
+    const input = {
+      headers: {
+        Cookie: {
+          count: 3,
+          nested: {
+            password: '<sample>',
+          },
+        },
+        Authorization: [{ label: 'primary', clientSecret: '<sample>' }, null],
+      },
+    };
+    const snapshot = structuredClone(input);
+    const expected = {
+      headers: {
+        Cookie: {
+          count: 3,
+          nested: {
+            password: DEFAULT_PLACEHOLDER,
+          },
+        },
+        Authorization: [{ label: 'primary', clientSecret: DEFAULT_PLACEHOLDER }, null],
+      },
+    };
+
+    assert.deepEqual(redactor.redact(input), expected);
+    assert.deepEqual(input, snapshot);
+  });
+
   it('[CC-564] leaves workspace keys that only contain a credential word', () => {
     const redactor = createRedactor();
     const data = {
