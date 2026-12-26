@@ -650,6 +650,41 @@ describe('createRedactor — credential-named keys', () => {
     assert.deepEqual(error['set-cookie'], ['sid=sample', 'theme=sample']);
   });
 
+  it('keeps the field name through mixed and nested arrays without masking unrelated data', () => {
+    const input = {
+      Cookie: ['sid=sample', null, ['theme=sample'], { label: 'primary' }],
+      clientSecret: ['<sample>', false, ['<sample>'], { label: 'secondary' }],
+      nextPageToken: ['page', null],
+    };
+    const before = structuredClone(input);
+    const redactor = createRedactor();
+    const expected = {
+      Cookie: [DEFAULT_PLACEHOLDER, null, [DEFAULT_PLACEHOLDER], { label: 'primary' }],
+      clientSecret: [
+        DEFAULT_PLACEHOLDER,
+        false,
+        [DEFAULT_PLACEHOLDER],
+        { label: 'secondary' },
+      ],
+      nextPageToken: ['page', null],
+    };
+    assert.deepEqual(redactor.redact(input), expected);
+    assert.deepEqual(redactor.redact(Object.assign(new Error('Denied'), input)), {
+      name: 'Error',
+      message: 'Denied',
+      ...expected,
+    });
+    assert.deepEqual(input, before);
+  });
+
+  it('keeps cycle protection when redacting header arrays', () => {
+    const values: unknown[] = ['sid=sample'];
+    values.push(values);
+    assert.deepEqual(createRedactor().redact({ Cookie: values }), {
+      Cookie: [DEFAULT_PLACEHOLDER, '[CIRCULAR]'],
+    });
+  });
+
   it('redacts nested sensitive values in structured header metadata', () => {
     const redactor = createRedactor();
     const input = {

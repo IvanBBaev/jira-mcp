@@ -413,33 +413,29 @@ export function createRedactor(config: RedactorConfig = {}): Redactor {
   /**
    * A header value is scrubbed as the header line it was (`Cookie: sid=…`),
    * so the scheme survives and prose under a `cookie` key still does; a value
-   * under a credential-named key goes whole. `undefined` means the key says
-   * nothing and the value is walked as usual (CC-564).
+   * under a credential-named key goes whole (CC-564).
    */
   const maskHeader = (key: string, text: string): string => {
     const prefix = `${key}: `;
     const line = scrub(prefix + text);
     return line.startsWith(prefix) ? line.slice(prefix.length) : placeholder;
   };
-  const maskByKey = (key: string, value: unknown): unknown => {
-    if (HEADER_KEY_RE.test(key)) {
-      if (typeof value === 'string') return maskHeader(key, value);
-      if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-        return value.map((item: string) => maskHeader(key, item));
-      }
-      return undefined;
-    }
-    if (SENSITIVE_KEY_RE.test(key) && typeof value === 'string' && value !== '') {
-      return placeholder;
-    }
-    return undefined;
-  };
-
-  const walk = (value: unknown, depth: number, seen: Set<object>): unknown => {
+  // An array is still the value of its containing key, even when some
+  // entries are null or nested arrays. Object members supply their own keys.
+  const walk = (
+    value: unknown,
+    depth: number,
+    seen: Set<object>,
+    field?: string,
+  ): unknown => {
     if (value === null || value === undefined) return value;
 
     switch (typeof value) {
       case 'string':
+        if (field !== undefined) {
+          if (HEADER_KEY_RE.test(field)) return maskHeader(field, value);
+          if (value !== '' && SENSITIVE_KEY_RE.test(field)) return placeholder;
+        }
         return scrub(value);
       case 'number':
       case 'boolean':
@@ -472,7 +468,7 @@ export function createRedactor(config: RedactorConfig = {}): Redactor {
       if (object instanceof Date) return new Date(object.getTime());
 
       if (Array.isArray(object)) {
-        return (object as unknown[]).map((item) => walk(item, depth + 1, seen));
+        return (object as unknown[]).map((item) => walk(item, depth + 1, seen, field));
       }
 
       if (object instanceof Error) {
@@ -485,7 +481,7 @@ export function createRedactor(config: RedactorConfig = {}): Redactor {
         // internals, and log events are metadata-only (OBSERVABILITY.md).
         for (const [key, item] of safeEntries(object)) {
           if (ERROR_INTRINSIC_KEYS.has(key)) continue;
-          setOwn(out, scrub(key), maskByKey(key, item) ?? walk(item, depth + 1, seen));
+          setOwn(out, scrub(key), walk(item, depth + 1, seen, key));
         }
         return out;
       }
@@ -500,7 +496,7 @@ export function createRedactor(config: RedactorConfig = {}): Redactor {
       for (const [key, item] of safeEntries(object)) {
         // The KEY is scrubbed too — a secret used as a property name leaks
         // exactly as loudly as one used as a value.
-        setOwn(out, scrub(key), maskByKey(key, item) ?? walk(item, depth + 1, seen));
+        setOwn(out, scrub(key), walk(item, depth + 1, seen, key));
       }
       return out;
     } catch {
