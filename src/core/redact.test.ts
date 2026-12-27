@@ -136,6 +136,16 @@ describe('createRedactor — registered secrets', () => {
     assert.equal(redactor.redactString(TOKEN), '***');
   });
 
+  it('keeps replacement patterns literal in custom placeholders', () => {
+    const placeholder = "[$& $$ $` $']";
+    const redactor = createRedactor({ secrets: ['<sample>'], placeholder });
+    const text = 'left <sample> and <sample> right';
+    const expected = `left ${placeholder} and ${placeholder} right`;
+
+    assert.equal(redactor.redactString(text), expected);
+    assert.deepEqual(redactor.redact({ text }), { text: expected });
+  });
+
   it('is idempotent', () => {
     const redactor = createRedactor({ secrets: [TOKEN] });
     const once = redactor.redactString(`Authorization: Basic ${TOKEN}`);

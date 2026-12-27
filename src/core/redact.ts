@@ -406,7 +406,8 @@ export function createRedactor(config: RedactorConfig = {}): Redactor {
   // rest of the line.
   const scrub = (text: string): string => {
     let out = text;
-    for (const needle of needles) out = out.replaceAll(needle, placeholder);
+    // A replacement string would expand $& back to the matched secret.
+    for (const needle of needles) out = out.replaceAll(needle, () => placeholder);
     return stripCredentialShapes(out, placeholder);
   };
 
