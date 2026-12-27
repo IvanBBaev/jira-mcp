@@ -687,6 +687,32 @@ describe('createRedactor — credential-named keys', () => {
     assert.deepEqual(input, before);
   });
 
+  it('projects arrays without delegating to their own map or constructor', () => {
+    const values = ['<sample>'];
+    values.length = 3;
+    values[2] = '<sample>';
+    let called = false;
+    Object.defineProperty(values, 'map', {
+      value: () => {
+        called = true;
+        return values;
+      },
+    });
+    Object.defineProperty(values, 'constructor', {
+      get() {
+        throw new Error('unexpected constructor lookup');
+      },
+    });
+
+    const result = createRedactor().redact({ clientSecret: values });
+    const expected = [DEFAULT_PLACEHOLDER];
+    expected.length = 3;
+    expected[2] = DEFAULT_PLACEHOLDER;
+    assert.deepEqual(result, { clientSecret: expected });
+    assert.equal(called, false);
+    assert.equal(values[0], '<sample>');
+  });
+
   it('keeps cycle protection when redacting header arrays', () => {
     const values: unknown[] = ['sid=sample'];
     values.push(values);

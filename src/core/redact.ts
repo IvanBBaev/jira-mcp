@@ -469,7 +469,14 @@ export function createRedactor(config: RedactorConfig = {}): Redactor {
       if (object instanceof Date) return new Date(object.getTime());
 
       if (Array.isArray(object)) {
-        return (object as unknown[]).map((item) => walk(item, depth + 1, seen, field));
+        // Input-defined map and species constructors must not control the redacted copy.
+        const items = object as unknown[];
+        const out: unknown[] = [];
+        out.length = items.length;
+        for (let index = 0; index < out.length; index++) {
+          if (index in items) out[index] = walk(items[index], depth + 1, seen, field);
+        }
+        return out;
       }
 
       if (object instanceof Error) {
