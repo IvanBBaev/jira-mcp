@@ -1547,7 +1547,7 @@ function parseMarkdown(text: string, sink?: MentionSink): AdfDoc {
       const reach = afterGap === 'blank' ? Math.min(lineIndent, gapIndent) : lineIndent;
       const owner = ownerList(reach);
       if (owner !== undefined) {
-        const inline = parseInline(line.trim(), 0, sink);
+        const inline = parseInline(dropIndent(line, owner.item.column), 0, sink);
         owner.item.children.push({ type: 'paragraph', content: inline });
         owner.item.inline = inline;
         continue;

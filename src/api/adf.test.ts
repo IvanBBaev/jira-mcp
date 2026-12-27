@@ -1797,6 +1797,25 @@ test('[CC-154] adfFromMarkdown: a code block or second paragraph inside a list i
   assert.deepEqual(adfFromMarkdown('- a\n\n  b').content.length, 2);
 });
 
+test('[CC-154] markdown: later list paragraphs keep spaces beyond the marker column', () => {
+  const item = (...content: AdfNode[]): AdfNode => ({ type: 'listItem', content });
+  const code: AdfNode = { type: 'codeBlock', content: [{ type: 'text', text: 'x' }] };
+  for (const tree of [
+    doc({
+      type: 'bulletList',
+      content: [item(para('step'), para('  keep  ')), item(para('next'))],
+    }),
+    doc({
+      type: 'orderedList',
+      attrs: { order: 10 },
+      content: [item(para('step'), code, para('  after code  ')), item(para('next'))],
+    }),
+  ]) {
+    const md = adfToMarkdown(tree);
+    assert.deepEqual(adfFromMarkdown(md), tree, md);
+  }
+});
+
 test('[CC-191] markdown: a star with space on its inner side is literal, not emphasis', () => {
   const texts = (md: string): unknown =>
     adfFromMarkdown(md).content[0]?.content?.map((n) => [
