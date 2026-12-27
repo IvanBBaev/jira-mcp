@@ -438,13 +438,18 @@ export function createRedactor(config: RedactorConfig = {}): Redactor {
           if (value !== '' && SENSITIVE_KEY_RE.test(field)) return placeholder;
         }
         return scrub(value);
-      case 'number':
       case 'boolean':
         return value;
+      case 'number':
       case 'bigint':
-        // JSON.stringify throws on a bigint; a log line must not be the place
-        // that discovers it.
-        return value.toString();
+        // A numeric credential can arrive as a JSON number instead of text.
+        if (
+          field !== undefined &&
+          (SENSITIVE_KEY_RE.test(field) || HEADER_KEY_RE.test(field))
+        )
+          return placeholder;
+        // JSON.stringify cannot represent an ordinary bigint.
+        return typeof value === 'bigint' ? value.toString() : value;
       case 'object':
         break;
       case 'undefined':

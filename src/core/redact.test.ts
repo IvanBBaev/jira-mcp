@@ -660,6 +660,24 @@ describe('createRedactor — credential-named keys', () => {
     assert.deepEqual(error['set-cookie'], ['sid=sample', 'theme=sample']);
   });
 
+  it('masks numeric credentials without changing counters or boolean flags', () => {
+    const redactor = createRedactor({ placeholder: '<hidden>' });
+    const input = {
+      password: 0,
+      clientSecret: [42, [42n], false],
+      Authorization: 42n,
+      nextPageToken: 42,
+      count: 42n,
+    };
+    assert.deepEqual(redactor.redact(input), {
+      password: '<hidden>',
+      clientSecret: ['<hidden>', ['<hidden>'], false],
+      Authorization: '<hidden>',
+      nextPageToken: 42,
+      count: '42',
+    });
+  });
+
   it('keeps the field name through mixed and nested arrays without masking unrelated data', () => {
     const input = {
       Cookie: ['sid=sample', null, ['theme=sample'], { label: 'primary' }],
