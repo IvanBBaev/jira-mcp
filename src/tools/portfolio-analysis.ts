@@ -656,7 +656,7 @@ function dependenciesOf(issues: readonly PortfolioIssue[]): readonly DependencyF
 }
 
 function hotspotsOf(issues: readonly PortfolioIssue[]): readonly HotspotFinding[] {
-  const areas = new Map<string, Map<string, string[]>>();
+  const areas = new Map<string, Map<string, Set<string>>>();
   // The first spelling seen names the area in the report.
   const displayName = new Map<string, string>();
   const add = (
@@ -667,9 +667,10 @@ function hotspotsOf(issues: readonly PortfolioIssue[]): readonly HotspotFinding[
     // Case-folded so `Payments` and `payments` in two projects are one area.
     const id = `${area}\u0000${name.toLowerCase()}`;
     if (!displayName.has(id)) displayName.set(id, name);
-    const byProject = areas.get(id) ?? new Map<string, string[]>();
-    const keys = byProject.get(issue.project) ?? [];
-    keys.push(issue.key);
+    // One issue can carry several spellings of the same area.
+    const byProject = areas.get(id) ?? new Map<string, Set<string>>();
+    const keys = byProject.get(issue.project) ?? new Set<string>();
+    keys.add(issue.key);
     byProject.set(issue.project, keys);
     areas.set(id, byProject);
   };

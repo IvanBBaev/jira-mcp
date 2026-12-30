@@ -365,6 +365,40 @@ test('[CC-1434] a cross-project block is reported once, from the waiting side', 
   ]);
 });
 
+test('[CC-1435] each issue contributes once to a hotspot and its rank', () => {
+  const rows = [
+    row('WEB-10', {
+      summary: 'Checkout',
+      labels: ['Billing'],
+      components: ['UI', 'ui'],
+    }),
+    row('WEB-2', { summary: 'Invoices', labels: ['Billing', 'UI', 'ui', 'Ui'] }),
+    row('API-1', { summary: 'Orders', labels: ['billing', 'UI'], components: ['Ui'] }),
+  ];
+  const { hotspots } = analysePortfolio(rows);
+  assert.deepEqual(hotspots, [
+    {
+      area: 'label',
+      name: 'billing',
+      projects: ['API', 'WEB'],
+      issues: { API: ['API-1'], WEB: ['WEB-2', 'WEB-10'] },
+    },
+    {
+      area: 'component',
+      name: 'Ui',
+      projects: ['API', 'WEB'],
+      issues: { API: ['API-1'], WEB: ['WEB-10'] },
+    },
+    {
+      area: 'label',
+      name: 'UI',
+      projects: ['API', 'WEB'],
+      issues: { API: ['API-1'], WEB: ['WEB-2'] },
+    },
+  ]);
+  assert.deepEqual(analysePortfolio([...rows].reverse()).hotspots, hotspots);
+});
+
 test('[CC-1435] hotspots are case-folded, open-only and need two projects', () => {
   const analysis = analysePortfolio([
     row('WEB-1', { summary: 'a b', components: ['Payments'], labels: ['solo'] }),
