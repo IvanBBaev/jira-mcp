@@ -616,9 +616,10 @@ function dependenciesOf(issues: readonly PortfolioIssue[]): readonly DependencyF
     key: string,
     fallback?: StatusCategory,
   ): StatusCategory | undefined => byKey.get(key)?.statusCategory ?? fallback;
-  const found = new Map<string, DependencyFinding>();
+  // A null entry records a finished waiting side. Its mirror may lack the
+  // category and must not reintroduce the same edge later in key order.
+  const found = new Map<string, DependencyFinding | null>();
   for (const issue of issues) {
-    if (!isOpen(issue)) continue;
     for (const link of issue.links) {
       if (!/block/i.test(link.type)) continue;
       const otherProject = byKey.get(link.key)?.project ?? projectOfKey(link.key);
@@ -628,31 +629,39 @@ function dependenciesOf(issues: readonly PortfolioIssue[]): readonly DependencyF
       const waits = link.direction === 'inward';
       const blocked = waits ? issue.key : link.key;
       const blocker = waits ? link.key : issue.key;
+      const id = `${blocked}<${blocker}`;
+      const previous = found.get(id);
+      if (previous === null) continue;
       const blockedCategory = waits
         ? issue.statusCategory
         : categoryOfKey(blocked, link.statusCategory);
-      // A finished waiting side no longer waits on anything.
-      if (blockedCategory === 'done') continue;
+      // Only the waiting side must be open. A finished blocker may be the
+      // only row carrying the link when the waiting issue is outside the sweep.
+      if (blockedCategory === 'done') {
+        found.set(id, null);
+        continue;
+      }
+      if (previous?.blockerDone !== undefined) continue;
       const blockerCategory = waits
         ? categoryOfKey(blocker, link.statusCategory)
         : issue.statusCategory;
-      const id = `${blocked}<${blocker}`;
-      if (found.has(id)) continue;
       found.set(id, {
         blocked,
         blockedProject: byKey.get(blocked)?.project ?? projectOfKey(blocked),
         blocker,
         blockerProject: byKey.get(blocker)?.project ?? projectOfKey(blocker),
-        linkType: link.type,
+        linkType: previous?.linkType ?? link.type,
         ...(blockerCategory === undefined
           ? {}
           : { blockerDone: blockerCategory === 'done' }),
       });
     }
   }
-  return [...found.values()].sort(
-    (x, y) => compareKeys(x.blocked, y.blocked) || compareKeys(x.blocker, y.blocker),
-  );
+  return [...found.values()]
+    .filter((finding) => finding !== null)
+    .sort(
+      (x, y) => compareKeys(x.blocked, y.blocked) || compareKeys(x.blocker, y.blocker),
+    );
 }
 
 function hotspotsOf(issues: readonly PortfolioIssue[]): readonly HotspotFinding[] {

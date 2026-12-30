@@ -3188,8 +3188,12 @@ Prompts (D125):
   Duplicate link is reported as `linkedAs`. A summary under `MIN_TOKENS`
   terms is never paired, and the duplicate threshold is clamped to never sit
   below the loose one.
-- **CC-1434** — a cross-project block is reported once, from the waiting side;
-  a same-project block, or one whose waiting issue is done, is not a finding.
+- **CC-1434** — a cross-project block is reported once, from the waiting side.
+  A finished blocker still appears with `blockerDone: true` when only its
+  outward link names the open issue. Same-project blocks and blocks whose
+  waiting issue is done are excluded. The swept row's status category takes
+  precedence on each side. If missing, use the category on the mirrored link
+  regardless of which issue sorts first.
 - **CC-1435** — hotspots are case-folded (`Payments` and `payments` are one),
   counted on open work only, and need two projects; the name shown is the first
   spelling in key order.

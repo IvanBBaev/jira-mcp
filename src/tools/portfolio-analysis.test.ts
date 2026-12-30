@@ -365,6 +365,69 @@ test('[CC-1434] a cross-project block is reported once, from the waiting side', 
   ]);
 });
 
+test('[CC-1434] a finished blocker can carry the only link to an open issue', () => {
+  const blocker = row('API-1', {
+    summary: 'Checkout endpoint',
+    done: true,
+    issuelinks: [
+      {
+        type: BLOCKS,
+        outwardIssue: {
+          key: 'WEB-1',
+          fields: { status: { statusCategory: { key: 'new' } } },
+        },
+      },
+    ],
+  });
+  const expected = [
+    {
+      blocked: 'WEB-1',
+      blockedProject: 'WEB',
+      blocker: 'API-1',
+      blockerProject: 'API',
+      linkType: 'Blocks',
+      blockerDone: true,
+    },
+  ];
+  assert.deepEqual(analysePortfolio([blocker]).dependencies, expected);
+  const waiting = row('WEB-1', {
+    summary: 'Checkout page',
+    issuelinks: [{ type: BLOCKS, inwardIssue: { key: 'API-1' } }],
+  });
+  assert.deepEqual(analysePortfolio([waiting, blocker]).dependencies, expected);
+  // The actual waiting row takes precedence over the status on the link.
+  const finished = row('WEB-1', { summary: 'Checkout page', done: true });
+  assert.deepEqual(analysePortfolio([blocker, finished]).dependencies, []);
+});
+
+test('[CC-1434] mirrored links fill only missing categories in either key order', () => {
+  const missingCategory = (issue: SearchIssue): SearchIssue => ({
+    ...issue,
+    fields: { ...issue.fields, status: {} },
+  });
+  const linkedDone = (key: string) => ({
+    key,
+    fields: { status: { statusCategory: { key: 'done' } } },
+  });
+  const blockerFlags = (rows: SearchIssue[]) =>
+    analysePortfolio(rows).dependencies.map((finding) => finding.blockerDone);
+  // Analysis sorts by key, so put the waiting side before and after MOB-1.
+  for (const key of ['API-1', 'WEB-1']) {
+    const waiting = row(key, {
+      summary: 'Checkout page',
+      issuelinks: [{ type: BLOCKS, inwardIssue: linkedDone('MOB-1') }],
+    });
+    const blocker = row('MOB-1', {
+      summary: 'Checkout endpoint',
+      issuelinks: [{ type: BLOCKS, outwardIssue: linkedDone(key) }],
+    });
+    assert.deepEqual(blockerFlags([missingCategory(waiting), blocker]), []);
+    assert.deepEqual(blockerFlags([waiting, missingCategory(blocker)]), [true]);
+    // Both rows explicitly say open, overriding both stale linked categories.
+    assert.deepEqual(blockerFlags([waiting, blocker]), [false]);
+  }
+});
+
 test('[CC-1435] each issue contributes once to a hotspot and its rank', () => {
   const rows = [
     row('WEB-10', {

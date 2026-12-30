@@ -99,6 +99,20 @@ test('[CC-1432] the summary counts epics under their own project across trees', 
   assert.ok(report.includes('n_PLAN_1 --> n_WEB_2'));
 });
 
+test('[CC-1434] the report marks a finished blocker with an outward link', () => {
+  const analysis = analysePortfolio([
+    row('MOB-1', 'Payment screen'),
+    row('WEB-1', 'Checkout endpoint', {
+      status: { name: 'Done', statusCategory: { key: 'done' } },
+      issuelinks: [{ type: { name: 'Blocks' }, outwardIssue: { key: 'MOB-1' } }],
+    }),
+  ]);
+  const report = renderPortfolioReport(analysis, META);
+  assert.ok(report.includes('| Cross-project dependencies | 1 |'));
+  assert.ok(report.includes('| **MOB-1** | MOB | **WEB-1** | WEB | yes | Blocks |'));
+  assert.ok(report.includes('n_WEB_1 -->|blocks| n_MOB_1'));
+});
+
 test('[CC-1438] every section renders and empty findings say so', () => {
   const report = renderPortfolioReport(
     analysePortfolio([row('WEB-1', 'Alpha beta'), row('MOB-1', 'Gamma delta')]),
