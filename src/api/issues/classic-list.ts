@@ -93,7 +93,18 @@ export async function classicList<T>(
     }
     // Jira's end flag applies to the whole response. It still applies after
     // trimming an overlapping prefix, but not while a suffix remains unread.
-    const isLast = skip + rows.length < sent.length ? false : data.isLast;
+    // Without an end flag, judge a short response before cutting off the
+    // overlap. One fresh row from a full two-row page still has a successor
+    // window to check. A reported total can also prove there are rows left.
+    const applied = typeof data.maxResults === 'number' ? data.maxResults : pageSize;
+    const resumeOverlap =
+      skip > 0 &&
+      rows.length > 0 &&
+      data.isLast !== true &&
+      (sent.length === applied ||
+        (typeof data.total === 'number' && asked + rows.length < data.total));
+    const isLast =
+      skip + rows.length < sent.length || resumeOverlap ? false : data.isLast;
     const items: T[] = [];
     for (const row of rows) {
       const mapped = spec.map(row);

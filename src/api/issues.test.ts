@@ -653,6 +653,36 @@ test('a short overlapping changelog page resumes after the fresh rows', async ()
   assert.equal(result.stopReason, 'exhausted');
 });
 
+test('a prefix-trimmed changelog preserves the continuation without an end flag', async () => {
+  const overlap = { startAt: 1, values: [{ id: '2' }, { id: '3' }] };
+  const options = { issue: KEY, startAt: 2, maxResults: 4 };
+  for (const metadata of [{ total: 4 }, { maxResults: 2 }]) {
+    const fake = createFakeJiraRequest()
+      .enqueue(jiraOk({ ...overlap, ...metadata }))
+      .enqueue(jiraOk({ startAt: 3, values: [{ id: '4' }], isLast: true }));
+    const result = await listChangelog({ ...options, jira: fake.fn, maxPages: 2 });
+    assert.deepEqual(
+      result.histories.map((entry) => entry.id),
+      ['3', '4'],
+    );
+    assert.deepEqual(
+      fake.calls.map((call) => call.query?.startAt),
+      [2, 3],
+    );
+    assert.equal(result.stopReason, 'exhausted');
+  }
+
+  const capped = createFakeJiraRequest().enqueue(jiraOk(overlap));
+  const page = await listChangelog({ ...options, jira: capped.fn, maxResults: 2 });
+  assert.equal(page.partial, true);
+  assert.equal(page.nextStartAt, 3);
+
+  const final = createFakeJiraRequest().enqueue(jiraOk({ ...overlap, isLast: true }));
+  const last = await listChangelog({ ...options, jira: final.fn, maxResults: 2 });
+  assert.equal(last.partial, false);
+  assert.equal(last.nextStartAt, undefined);
+});
+
 test('a sliced changelog ends on an exact boundary without a total', async () => {
   const values = ['1', '2', '3', '4'].map((id) => ({ id }));
   const fake = createFakeJiraRequest().on(
