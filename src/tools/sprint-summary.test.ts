@@ -200,6 +200,38 @@ test('[CC-1574] the summary counts, sums and finds the issue added after the sta
   assert.match(JSON.stringify(issuesCall?.query), /customfield_10016/);
 });
 
+test('unmatched sprint history cannot add an issue or prove commitment', async () => {
+  const addedAt = '2026-10-04T10:00:00.000Z';
+  const joined = {
+    created: addedAt,
+    items: [{ field: 'Sprint', from: '41', to: '41, 42' }],
+  };
+  const issueChangeLogs = [
+    ...CHANGELOG.issueChangeLogs,
+    { issueId: 'SAN-4', changeHistories: [joined] },
+    { issueId: '99999', changeHistories: [joined] },
+  ];
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+    .on(SPRINT_ROUTE, jiraOk(SPRINT))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+    .on(FIELDS_ROUTE, jiraOk(FIELDS))
+    .on(CHANGELOG_ROUTE, jiraOk({ issueChangeLogs }));
+  const data = dataOf(
+    await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+  );
+  assert.deepEqual(data.scopeChanges.added, [
+    { key: 'SAN-2', addedAt: '2026-10-03T12:00:00.000+0000' },
+    { key: 'SAN-4', addedAt },
+  ]);
+  assert.equal(data.rows.find((row) => row.key === 'SAN-4')?.addedAt, addedAt);
+  assert.equal(data.partial, true);
+  assert.equal(data.scopeChanges.partial, true);
+  assert.match(data.scopeChanges.note ?? '', /INCOMPLETE: .*could not be matched/);
+  assert.equal(data.committed, undefined);
+  assert.equal(data.issues.total, 4);
+});
+
 test('a different field named Sprint cannot reduce the committed estimate', async () => {
   const created = '2026-10-04T10:00:00.000Z';
   const item = { field: 'Sprint', fieldId: 'customfield_90000', from: '', to: '42' };

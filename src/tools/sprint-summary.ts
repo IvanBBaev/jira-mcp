@@ -353,11 +353,14 @@ async function readScopeChanges(
       .filter((field) => field.customType === SPRINT_FIELD_TYPE)
       .map((field) => field.id),
   );
-  const keyById = new Map<string, string>();
-  for (const issue of issues)
-    if (issue.id !== undefined) keyById.set(issue.id, issue.key);
+  const keyByRef = new Map<string, string>();
+  for (const issue of issues) {
+    keyByRef.set(issue.key, issue.key);
+    if (issue.id !== undefined) keyByRef.set(issue.id, issue.key);
+  }
 
   const historiesByKey = new Map<string, HistoryLike[]>();
+  let unmatched = false;
   let token: string | undefined;
   let pages = 0;
   let hasMore = true;
@@ -371,7 +374,13 @@ async function readScopeChanges(
     });
     pages += 1;
     for (const block of page.issues) {
-      const key = keyById.get(block.issueId) ?? block.issueId;
+      const key = keyByRef.get(block.issueId);
+      if (key === undefined) {
+        // An unknown id is not a sprint key. Keep matched evidence but do
+        // not infer a complete commitment from histories we cannot join.
+        unmatched = true;
+        continue;
+      }
       const list = historiesByKey.get(key) ?? [];
       list.push(...block.histories);
       historiesByKey.set(key, list);
@@ -391,19 +400,22 @@ async function readScopeChanges(
       (a, b) =>
         Date.parse(a.addedAt) - Date.parse(b.addedAt) || a.key.localeCompare(b.key),
     );
+  const notes: string[] = [];
+  if (unmatched) {
+    notes.push('INCOMPLETE: some histories could not be matched to sprint issues.');
+  }
+  if (hasMore) {
+    notes.push(
+      `INCOMPLETE: the change history ran past ${String(MAX_SUMMARY_CHANGELOG_PAGES)} ` +
+        'pages; later additions may be missing. Read the rest with ' +
+        'jira_get_changelogs_bulk.',
+    );
+  }
   return {
     scope: {
       checked: true,
       added,
-      ...(hasMore
-        ? {
-            partial: true,
-            note:
-              `INCOMPLETE: the change history ran past ${String(MAX_SUMMARY_CHANGELOG_PAGES)} ` +
-              'pages; later additions may be missing. Read the rest with ' +
-              'jira_get_changelogs_bulk.',
-          }
-        : {}),
+      ...(notes.length === 0 ? {} : { partial: true, note: notes.join(' ') }),
     },
     addedAt,
   };
