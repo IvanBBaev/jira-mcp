@@ -145,6 +145,35 @@ test('[CC-1439] the JQL is built from upper-cased, de-duplicated, quoted project
   );
 });
 
+test('[CC-1439] excluding done issues preserves quoted ORDER BY in the JQL filter', () => {
+  for (const where of [
+    'summary ~ "review ORDER BY support" OR project = WEB',
+    "fixVersion = 'release order by priority'",
+    String.raw`(summary ~ "a \"b\" ORDER BY c" AND project = MOB)`,
+  ]) {
+    for (const jql of [where, `${where} oRdEr BY created DESC`]) {
+      assert.equal(
+        portfolioJql({ jql, includeDone: false }),
+        `(${where}) AND statusCategory != Done`,
+      );
+      assert.equal(portfolioJql({ jql }), jql);
+    }
+  }
+});
+
+test('[CC-1439] invalid open-issue filters stop before the sweep', async () => {
+  for (const jql of ['ORDER BY key', 'project = WEB ORDER BY', 'summary ~ "a']) {
+    const fake = createFakeJiraRequest();
+    const result = await analyzePortfolioTool.handler(
+      { jql, includeDone: false },
+      createCtx(fake.fn),
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.error?.kind, 'validation');
+    assert.equal(fake.calls.length, 0);
+  }
+});
+
 test('[CC-1439] neither, both, or updatedWithinDays with jql is a validation error and nothing is sent', async () => {
   for (const args of [
     {},

@@ -34,6 +34,7 @@ import { join, resolve } from 'node:path';
 
 import { createJiraError, isJiraError } from '../core/errors.js';
 import { defineTool, toolInput, z } from '../mcp/define.js';
+import { splitJql } from '../mcp/project-scope.js';
 import { ok } from '../mcp/result.js';
 import { READ_ANNOTATIONS, callBase, guarded } from '../mcp/tool-helpers.js';
 import type {
@@ -218,9 +219,18 @@ export function portfolioJql(args: AnalyzeArgs): string {
           'Put the date condition into the jql itself (updated >= -30d). Nothing was sent.',
       });
     }
-    return args.includeDone === false
-      ? `(${args.jql.replace(/\s+ORDER\s+BY\s+.*$/isu, '')}) AND statusCategory != Done`
-      : args.jql;
+    if (args.includeDone !== false) return args.jql;
+    // Drop only the top-level sort. Quoted values may themselves contain ORDER BY.
+    const parts = splitJql(args.jql);
+    if (parts === undefined || parts.where === '' || parts.orderBy === '') {
+      throw createJiraError({
+        kind: 'validation',
+        reason: 'The portfolio filter could not be separated from its ordering clause.',
+        remediation:
+          'Provide a JQL filter with balanced quotes and parentheses before any ORDER BY clause. Nothing was sent.',
+      });
+    }
+    return `(${parts.where}) AND statusCategory != Done`;
   }
   const keys = [...new Set((args.projects ?? []).map((key) => key.toUpperCase()))];
   const clauses = [`project in (${keys.map(quoteJql).join(', ')})`];
