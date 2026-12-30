@@ -294,6 +294,45 @@ test('a repeated sprint key without ids does not merge unrelated issues', async 
   assert.equal(data.issues.unknown, 2);
 });
 
+async function pagedSprintHistory(cycle: boolean) {
+  const first = { issueChangeLogs: [], nextPageToken: 'page-a' };
+  const second = { issueChangeLogs: [], nextPageToken: 'page-b' };
+  const third = cycle ? { ...CHANGELOG, nextPageToken: ' page-a ' } : CHANGELOG;
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+    .on(SPRINT_ROUTE, jiraOk(SPRINT))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+    .on(FIELDS_ROUTE, jiraOk(FIELDS))
+    .on(CHANGELOG_ROUTE, jiraOk(first), 1)
+    .on(CHANGELOG_ROUTE, jiraOk(second), 1)
+    .on(CHANGELOG_ROUTE, jiraOk(third), 1)
+    // A replay would misleadingly report a complete history.
+    .on(CHANGELOG_ROUTE, jiraOk({ issueChangeLogs: [] }));
+  const data = dataOf(
+    await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+  );
+  assert.equal(fake.calls.filter((call) => call.method === 'POST').length, 3);
+  assert.deepEqual(data.scopeChanges.added, [
+    { key: 'SAN-2', addedAt: '2026-10-03T12:00:00.000+0000' },
+  ]);
+  return data;
+}
+
+test('a changelog cursor cycle cannot prove sprint commitment', async () => {
+  const data = await pagedSprintHistory(true);
+  assert.equal(data.partial, true);
+  assert.equal(data.scopeChanges.partial, true);
+  assert.match(data.scopeChanges.note ?? '', /INCOMPLETE: Jira repeated/);
+  assert.doesNotMatch(JSON.stringify(data), /page-a|page-b/);
+  assert.equal(data.committed, undefined);
+});
+
+test('distinct changelog cursors still allow a complete sprint summary', async () => {
+  const data = await pagedSprintHistory(false);
+  assert.equal(data.partial, false);
+  assert.deepEqual(data.committed, { issues: 3, estimate: 5.1 });
+});
+
 test('unmatched sprint history cannot add an issue or prove commitment', async () => {
   const addedAt = '2026-10-04T10:00:00.000Z';
   const joined = {

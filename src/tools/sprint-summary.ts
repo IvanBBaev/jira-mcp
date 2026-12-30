@@ -379,7 +379,9 @@ async function readScopeChanges(
   }
 
   const historiesByKey = new Map<string, HistoryLike[]>();
+  const seenTokens = new Set<string>();
   let unmatched = false;
+  let repeatedToken = false;
   let token: string | undefined;
   let pages = 0;
   let hasMore = true;
@@ -406,6 +408,15 @@ async function readScopeChanges(
     }
     token = page.nextPageToken;
     hasMore = page.hasMore;
+    // The single-page reader detects immediate repeats. A longer cycle
+    // still leaves useful evidence on the last distinct page.
+    if (token !== undefined) {
+      if (seenTokens.has(token)) {
+        repeatedToken = true;
+        break;
+      }
+      seenTokens.add(token);
+    }
   }
 
   const addedAt = new Map<string, string>();
@@ -423,7 +434,12 @@ async function readScopeChanges(
   if (unmatched) {
     notes.push('INCOMPLETE: some histories could not be matched to sprint issues.');
   }
-  if (hasMore) {
+  if (repeatedToken) {
+    notes.push(
+      'INCOMPLETE: Jira repeated a changelog cursor. Later sprint additions may be ' +
+        'missing. Read the sprint again to check the scope.',
+    );
+  } else if (hasMore) {
     notes.push(
       `INCOMPLETE: the change history ran past ${String(MAX_SUMMARY_CHANGELOG_PAGES)} ` +
         'pages; later additions may be missing. Read the rest with ' +
