@@ -3452,3 +3452,42 @@ test('[CC-1551] getChangelogsBulk forwards the cursor and reports the last page'
   assert.equal(result.hasMore, false);
   assert.deepEqual(result.issues, []);
 });
+
+test('a bulk changelog cursor round-trips and a blank reply ends the read', async () => {
+  const fake = createFakeJiraRequest()
+    .enqueue(jiraOk({ issueChangeLogs: [], nextPageToken: '  next-2 ' }))
+    .enqueue(
+      jiraOk({
+        issueChangeLogs: [{ issueId: '10001', changeHistories: [HISTORY] }],
+        nextPageToken: ' \t ',
+      }),
+    );
+  const options = { jira: fake.fn, issues: [KEY] };
+  const first = await getChangelogsBulk(options);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.nextPageToken, 'next-2');
+  const last = await getChangelogsBulk({
+    ...options,
+    nextPageToken: first.nextPageToken,
+  });
+  assert.deepEqual(fake.lastRequest()?.body, {
+    issueIdsOrKeys: [KEY],
+    nextPageToken: 'next-2',
+  });
+  assert.equal(last.issues[0]?.histories.length, 1);
+  assert.equal(last.hasMore, false);
+  assert.equal('nextPageToken' in last, false);
+});
+
+test('a repeated or malformed changelog cursor cannot imply progress', async () => {
+  for (const nextPageToken of ['spent', ' spent ', 42]) {
+    const fake = createFakeJiraRequest().enqueue(
+      jiraOk({ issueChangeLogs: [], nextPageToken }),
+    );
+    await assert.rejects(
+      getChangelogsBulk({ jira: fake.fn, issues: [KEY], nextPageToken: 'spent' }),
+      isJiraErrorOfKind('unexpected_shape'),
+    );
+    assert.equal(fake.calls.length, 1);
+  }
+});

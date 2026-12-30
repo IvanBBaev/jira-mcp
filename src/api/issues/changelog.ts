@@ -3,7 +3,7 @@
 
 import { createJiraError } from '../../core/errors.js';
 import { asRecord } from '../guards.js';
-import { requireText, send } from '../wire.js';
+import { requireText, responseShapeError, send } from '../wire.js';
 import { classicList } from './classic-list.js';
 import { isUnknownArray, requireIssueRecord } from './errors.js';
 import { ISSUE_REMEDIATION, normalizeList } from './input.js';
@@ -122,10 +122,16 @@ export async function getChangelogsBulk(
     }
     issues.push({ issueId, histories });
   }
-  const next =
-    typeof data.nextPageToken === 'string' && data.nextPageToken !== ''
-      ? data.nextPageToken
-      : undefined;
+  // The tool trims a supplied cursor and rejects blanks. Advertise only a
+  // cursor that the next call can actually use to advance the read.
+  const raw = data.nextPageToken;
+  if (raw !== undefined && raw !== null && typeof raw !== 'string') {
+    throw responseShapeError('bulk changelog', '"nextPageToken" is not a string');
+  }
+  const next = raw?.trim() || undefined;
+  if (next !== undefined && next === token) {
+    throw responseShapeError('bulk changelog', 'Jira repeated the page cursor');
+  }
   return {
     issues,
     requested,
