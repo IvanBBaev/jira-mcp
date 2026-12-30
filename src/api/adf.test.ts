@@ -133,6 +133,25 @@ test('delta: date renders an ISO calendar date (the donor dropped it)', () => {
   assert.equal(adfToText({ type: 'date' }), '');
 });
 
+test('ADF dates distinguish a blank timestamp from an explicit Unix epoch', () => {
+  const date = (timestamp: string | number): AdfNode => ({
+    type: 'date',
+    attrs: { timestamp },
+  });
+  const source = doc(
+    para2({ type: 'text', text: 'Due: ' }, date(''), date(' \t '), {
+      type: 'text',
+      text: '(pending)',
+    }),
+  );
+  for (const render of [adfToText, adfToMarkdown]) {
+    assert.equal(render(source), 'Due: (pending)');
+    assert.equal(render(date('0')), '1970-01-01');
+    assert.equal(render(date(0)), '1970-01-01');
+    assert.equal(render(date('-1')), '1969-12-31');
+  }
+});
+
 test('a text node without text, or with marks that are not records, renders as plain text', () => {
   const odd = doc({
     type: 'paragraph',

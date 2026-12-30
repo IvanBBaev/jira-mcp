@@ -347,6 +347,8 @@ export function renderMention(node: AdfNode): string {
 /** `date` → its ISO calendar date. `attrs.timestamp` is epoch ms, as a string. */
 function renderDate(node: AdfNode): string {
   const raw = node.attrs?.timestamp;
+  // Number('') and Number('  ') would invent 1970-01-01 for a missing date.
+  if (typeof raw === 'string' && raw.trim() === '') return '';
   const ms =
     typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : Number.NaN;
   if (Number.isFinite(ms)) {
