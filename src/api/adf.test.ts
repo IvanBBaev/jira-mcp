@@ -2142,6 +2142,32 @@ test('[CC-412] markdown: adjacent code spans with the same marks keep their text
   assert.equal(adfToText(doc(para2(code('a'), code('b')))), 'ab');
 });
 
+test('[CC-412] ignored annotations do not introduce backticks between code runs', () => {
+  const code = (text: string, ...marks: AdfNode[]): AdfNode => ({
+    type: 'text',
+    text,
+    marks: [{ type: 'code' }, ...marks],
+  });
+  const annotation = { type: 'annotation', attrs: { id: 'note' } };
+  const source = doc(para2(code('a`', annotation), code('b')));
+  const md = adfToMarkdown(source);
+  assert.deepEqual(adfFromMarkdown(md), doc(para2(code('a`b'))));
+  assert.equal(adfToText(source), 'a`b');
+
+  const link = (href: string): AdfNode => ({ type: 'link', attrs: { href } });
+  const links = doc(
+    para2(code('a', link('https://a.test/')), code('b', link('https://b.test/'))),
+  );
+  assert.deepEqual(adfFromMarkdown(adfToMarkdown(links)), links);
+});
+
+test('[CC-09] code runs ignore cyclic annotation metadata', () => {
+  const mark: AdfNode = { type: 'annotation' };
+  mark.attrs = { parent: mark };
+  const node = { type: 'text', text: 'a', marks: [{ type: 'code' }, mark] };
+  assert.equal(adfToMarkdown(doc(para2(node, node))), '`aa`');
+});
+
 test('[CC-413] markdown: an href ending in a backslash keeps its link', () => {
   for (const href of [
     'https://a.test/x\\',

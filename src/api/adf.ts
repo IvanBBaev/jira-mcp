@@ -236,19 +236,9 @@ function markdownHref(href: string): string | undefined {
   return /[\s()<>`]|\\$/.test(clean) ? `<${clean.replace(/[<>]/g, '')}>` : clean;
 }
 
-/**
- * Wrap a text node's content in the markup for the marks it carries. Order is
- * innermost-first — code, then em, then strong, then link — so the result parses
- * back to the same mark set. Marks outside the subset (strike, underline,
- * textColor, subsup) are dropped exactly as the text path drops them.
- *
- * Each line is marked on its own (CC-227): the reader parses one line at a
- * time, so `**a\nb**` came back as literal stars, and a code span across a
- * line break had a block-start escape planted inside it.
- */
-function applyMarks(text: string, node: AdfNode): string {
-  if (text === '') return '';
-  const marks: unknown[] = Array.isArray(node.marks) ? node.marks : [];
+/** The marks the Markdown dialect can actually render, independent of order. */
+function markdownMarks(value: unknown) {
+  const marks: unknown[] = Array.isArray(value) ? value : [];
 
   let code = false;
   let strong = false;
@@ -264,6 +254,23 @@ function applyMarks(text: string, node: AdfNode): string {
       if (typeof target === 'string') href = markdownHref(target) ?? href;
     }
   }
+
+  return { code, strong, em, href };
+}
+
+/**
+ * Wrap a text node's content in the markup for the marks it carries. Order is
+ * innermost-first — code, then em, then strong, then link — so the result parses
+ * back to the same mark set. Marks outside the subset (strike, underline,
+ * textColor, subsup) are dropped exactly as the text path drops them.
+ *
+ * Each line is marked on its own (CC-227): the reader parses one line at a
+ * time, so `**a\nb**` came back as literal stars, and a code span across a
+ * line break had a block-start escape planted inside it.
+ */
+function applyMarks(text: string, node: AdfNode): string {
+  if (text === '') return '';
+  const { code, strong, em, href } = markdownMarks(node.marks);
 
   return text
     .split('\n')
@@ -566,13 +573,15 @@ function codeMarksKey(value: unknown): string | undefined {
   if (!isRecord(value) || value.type !== 'text' || typeof value.text !== 'string') {
     return undefined;
   }
-  const marks: unknown[] = Array.isArray(value.marks) ? value.marks : [];
-  const code = marks.some((mark) => isRecord(mark) && mark.type === 'code');
-  return code ? JSON.stringify(marks) : undefined;
+  if (!Array.isArray(value.marks)) return undefined;
+  const { code, strong, em, href } = markdownMarks(value.marks);
+  // Annotations disappear in Markdown. Serializing their raw attributes can
+  // split a single code span or throw on a cycle in an otherwise ignored mark.
+  return code ? JSON.stringify([strong, em, href]) : undefined;
 }
 
 /**
- * Join adjacent code-marked text nodes whose marks are identical. Two spans
+ * Join adjacent code-marked text nodes whose rendered marks match. Two spans
  * side by side fuse in markdown — `` `a` `` then `` `b` `` reads back as the
  * single span `` a``b `` (CC-412) — and no markup can keep them apart, so they
  * are emitted as the one span they look like.
