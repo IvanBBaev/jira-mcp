@@ -102,7 +102,10 @@ export async function getChangelogsBulk(
 
   const data = requireIssueRecord(response.data, 'bulk changelog read');
   const issues: IssueChangelogPage[] = [];
-  const blocks = isUnknownArray(data.issueChangeLogs) ? data.issueChangeLogs : [];
+  const blocks = data.issueChangeLogs;
+  if (!isUnknownArray(blocks)) {
+    throw responseShapeError('bulk changelog', '"issueChangeLogs" is not an array');
+  }
   for (const block of blocks) {
     const record = asRecord(block);
     if (record === undefined) continue;
@@ -113,10 +116,11 @@ export async function getChangelogsBulk(
           ? String(record.issueId)
           : undefined;
     if (issueId === undefined) continue;
+    if (!isUnknownArray(record.changeHistories)) {
+      throw responseShapeError('bulk changelog', '"changeHistories" is not an array');
+    }
     const histories: ChangelogEntry[] = [];
-    for (const row of isUnknownArray(record.changeHistories)
-      ? record.changeHistories
-      : []) {
+    for (const row of record.changeHistories) {
       const entry = shapeChangelogEntry(row, options.deployment);
       if (entry !== undefined) histories.push(entry);
     }

@@ -3442,6 +3442,28 @@ test('[CC-1549] getChangelogsBulk sends one POST and shapes histories like listC
   assert.equal(result.hasMore, true);
 });
 
+test('a malformed bulk page cannot be mistaken for an empty history', async () => {
+  for (const body of [
+    {},
+    { issueChangeLogs: null },
+    { issueChangeLogs: { issueId: '10001' }, nextPageToken: 'next' },
+    { issueChangeLogs: [{ issueId: '10001' }] },
+    {
+      issueChangeLogs: [
+        { issueId: '10001', changeHistories: [HISTORY] },
+        { issueId: '10002', changeHistories: HISTORY },
+      ],
+    },
+  ]) {
+    const fake = createFakeJiraRequest().enqueue(jiraOk(body));
+    await assert.rejects(
+      getChangelogsBulk({ jira: fake.fn, issues: [KEY, '10002'] }),
+      isJiraErrorOfKind('unexpected_shape'),
+    );
+    assert.equal(fake.calls.length, 1);
+  }
+});
+
 test('[CC-1550] getChangelogsBulk refuses bad refs or page size before sending', async () => {
   const fake = createFakeJiraRequest();
   const tooMany = Array.from(
