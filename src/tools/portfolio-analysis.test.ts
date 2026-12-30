@@ -235,6 +235,29 @@ test('[CC-1432] a parent cycle surfaces every member exactly once', () => {
   assert.deepEqual(seen.sort(), ['A-1', 'A-2', 'A-3']);
 });
 
+test('[CC-1432] descendants sorting before a cycle stay under their parents', () => {
+  const issues = [
+    row('APP-1', { summary: 'Leaf', parent: 'APP-2' }),
+    row('APP-2', { summary: 'Child', parent: 'WEB-10' }),
+    row('WEB-10', { summary: 'Parent', parent: 'WEB-2' }),
+    row('WEB-2', { summary: 'Ancestor', parent: 'WEB-10' }),
+  ].map(normaliseIssue);
+  const tree = buildHierarchy(issues);
+  assert.deepEqual(buildHierarchy([...issues].reverse()), tree);
+  assert.deepEqual(
+    tree.map((p) => [p.project, p.issueCount, p.roots.map((r) => r.key)]),
+    [
+      ['APP', 2, []],
+      ['WEB', 2, ['WEB-2']],
+    ],
+  );
+  const parent = tree[1]?.roots[0]?.children[0];
+  assert.equal(parent?.key, 'WEB-10');
+  assert.equal(parent?.children.length, 1);
+  assert.equal(parent?.children[0]?.key, 'APP-2');
+  assert.equal(parent?.children[0]?.children[0]?.key, 'APP-1');
+});
+
 // ---------------------------------------------------------------------------
 // Pair findings
 // ---------------------------------------------------------------------------

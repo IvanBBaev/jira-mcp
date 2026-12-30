@@ -99,6 +99,18 @@ test('[CC-1432] the summary counts epics under their own project across trees', 
   assert.ok(report.includes('n_PLAN_1 --> n_WEB_2'));
 });
 
+test('[CC-1432] the diagram preserves cross-project children of a cycle', () => {
+  const analysis = analysePortfolio([
+    row('APP-1', 'Child', { parent: { key: 'WEB-10' } }),
+    row('WEB-10', 'Parent', { parent: { key: 'WEB-2' } }),
+    row('WEB-2', 'Ancestor', { parent: { key: 'WEB-10' } }),
+  ]);
+  const report = renderPortfolioReport(analysis, META);
+  assert.ok(report.includes('n_WEB_2 --> n_WEB_10'));
+  assert.ok(report.includes('n_WEB_10 --> n_APP_1'));
+  assert.ok(!report.includes('n_WEB_10 --> n_WEB_2'));
+});
+
 test('[CC-1434] the report marks a finished blocker with an outward link', () => {
   const analysis = analysePortfolio([
     row('MOB-1', 'Payment screen'),

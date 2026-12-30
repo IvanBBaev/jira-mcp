@@ -407,9 +407,19 @@ export function buildHierarchy(
     projects.set(project, list);
   };
   for (const key of rootKeys) fileRoot(key);
-  // A parent cycle (A under B under A) has no root; surface its members anyway.
+  // Every remaining chain leads into a cycle. A descendant can sort before
+  // all its ancestors, so break the cycle at its lowest key, never at the
+  // first unvisited descendant. This preserves every edge outside the cycle.
   for (const issue of [...issues].sort((a, b) => compareKeys(a.key, b.key))) {
-    if (!visited.has(issue.key)) fileRoot(issue.key);
+    if (visited.has(issue.key)) continue;
+    const path = new Map<string, number>();
+    let key = issue.key;
+    while (!path.has(key)) {
+      path.set(key, path.size);
+      key = byKey.get(key)?.parentKey ?? key;
+    }
+    const cycle = [...path.keys()].slice(path.get(key));
+    fileRoot(cycle.sort(compareKeys)[0] ?? key);
   }
 
   const counts = new Map<string, { issues: number; open: number }>();
