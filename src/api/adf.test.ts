@@ -1144,6 +1144,20 @@ test('adfFromMarkdown: code spans and links at the edges of the grammar', () => 
   }
 });
 
+test('markdown: Unicode separators in text keep the surrounding heading and list', () => {
+  for (const text of ['one\u2028two', 'one\u2029two']) {
+    const item = { type: 'listItem', content: [para(text)] };
+    const original = doc(
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] },
+      { type: 'bulletList', content: [item] },
+      { type: 'orderedList', content: [item] },
+    );
+    const md = adfToMarkdown(original);
+    assert.deepEqual(adfFromMarkdown(md), original);
+    assert.equal(adfToMarkdown(adfFromMarkdown(md)), md);
+  }
+});
+
 test('adfFromMarkdown: a tab indents a nested item exactly like two spaces', () => {
   assert.deepEqual(adfFromMarkdown('- a\n\t- b'), adfFromMarkdown('- a\n  - b'));
   assert.equal(adfFromMarkdown('- a\n\t- b').content[0]?.type, 'bulletList');

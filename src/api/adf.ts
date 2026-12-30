@@ -904,11 +904,13 @@ const ESCAPABLE = new Set('\\`*_{}[]()#+-.!<>|~^$&\'"/:;,=?@%');
 /** Longest name a `@[name]` token may carry; anything longer stays literal. */
 const MAX_MENTION_NAME_LENGTH = 255;
 
+// The parser already split CR/LF lines. U+2028 and U+2029 in the text of
+// a list item or heading need to survive as content, like in a paragraph.
 /** A list item line: indent, marker, then the text (a bare marker is empty). */
-const LIST_ITEM = /^([ \t]*)([-+*]|\d{1,9}[.)])(?:[ \t]+(.*))?$/;
+const LIST_ITEM = /^([ \t]*)([-+*]|\d{1,9}[.)])(?:[ \t]+(.*))?$/s;
 
 /** An ATX heading. `###` alone is a heading with no text. */
-const HEADING = /^(#{1,6})(?:[ \t]+(.*))?$/;
+const HEADING = /^(#{1,6})(?:[ \t]+(.*))?$/s;
 
 /**
  * A fence line: three or more backticks, then an optional info string. The info
