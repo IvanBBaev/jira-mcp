@@ -181,8 +181,8 @@ function header(analysis: PortfolioAnalysis, meta: ReportMeta): string[] {
 }
 
 function summary(analysis: PortfolioAnalysis, meta: ReportMeta): string[] {
+  const epics = countEpics(analysis.hierarchy);
   const rows = analysis.hierarchy.map((project) => {
-    const epics = countLevel(project.roots, 'epic');
     const boards = meta.boards?.[project.project];
     return [
       `**${cell(project.project)}**`,
@@ -193,7 +193,7 @@ function summary(analysis: PortfolioAnalysis, meta: ReportMeta): string[] {
           : boards.map(cell).join(', '),
       String(project.issueCount),
       String(project.openCount),
-      String(epics),
+      String(epics.get(project.project) ?? 0),
     ];
   });
   const counts: string[][] = [
@@ -235,16 +235,20 @@ function summary(analysis: PortfolioAnalysis, meta: ReportMeta): string[] {
   return lines;
 }
 
-function countLevel(
-  nodes: readonly HierarchyNode[],
-  level: PortfolioIssue['level'],
-): number {
-  let count = 0;
-  for (const node of nodes) {
-    if (node.issue?.level === level) count += 1;
-    count += countLevel(node.children, level);
-  }
-  return count;
+// Trees are filed under their root. Summary counts belong to each issue's project,
+// even when an epic hangs under an unswept parent from another project.
+function countEpics(hierarchy: readonly ProjectHierarchy[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  const visit = (nodes: readonly HierarchyNode[]): void => {
+    for (const { issue, children } of nodes) {
+      if (issue?.level === 'epic') {
+        counts.set(issue.project, (counts.get(issue.project) ?? 0) + 1);
+      }
+      visit(children);
+    }
+  };
+  for (const project of hierarchy) visit(project.roots);
+  return counts;
 }
 
 function countNodes(nodes: readonly HierarchyNode[]): number {

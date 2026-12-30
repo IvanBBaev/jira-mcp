@@ -76,6 +76,29 @@ test('[CC-1437] a hostile summary cannot open a new line, cell or diagram in the
   assert.ok(report.endsWith('\n') && !report.endsWith('\n\n'));
 });
 
+test('[CC-1432] the summary counts epics under their own project across trees', () => {
+  const analysis = analysePortfolio([
+    row('CORE-1', 'Initiative', {
+      issuetype: { name: 'Initiative', hierarchyLevel: 2 },
+    }),
+    row('WEB-1', 'First epic', {
+      issuetype: { name: 'Epic' },
+      parent: { key: 'CORE-1' },
+    }),
+    row('WEB-2', 'Second epic', {
+      issuetype: { name: 'Epic' },
+      parent: { key: 'PLAN-1' },
+      status: { name: 'Done', statusCategory: { key: 'done' } },
+    }),
+  ]);
+  const report = renderPortfolioReport(analysis, META);
+  assert.ok(report.includes('| **CORE** | — | 1 | 1 | 1 |'));
+  assert.ok(report.includes('| **PLAN** | — | 0 | 0 | 0 |'));
+  assert.ok(report.includes('| **WEB** | — | 2 | 1 | 2 |'));
+  assert.ok(report.includes('n_CORE_1 --> n_WEB_1'));
+  assert.ok(report.includes('n_PLAN_1 --> n_WEB_2'));
+});
+
 test('[CC-1438] every section renders and empty findings say so', () => {
   const report = renderPortfolioReport(
     analysePortfolio([row('WEB-1', 'Alpha beta'), row('MOB-1', 'Gamma delta')]),

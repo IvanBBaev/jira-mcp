@@ -3177,7 +3177,9 @@ Prompts (D125):
 - **CC-1432** — a child whose parent is outside the sweep hangs under a stub
   filed under the parent's project, and every project with swept issues gets a
   hierarchy entry even when all of them are stubs' children. A parent cycle
-  surfaces each member exactly once instead of looping or vanishing.
+  surfaces each member exactly once instead of looping or vanishing. In the
+  report summary, epics count toward their own project even when the hierarchy
+  displays them under a parent from another project.
 - **CC-1433** — pairs: two open issues across projects at or above
   `duplicateSimilarity` are duplicates, between `similarity` and that
   threshold overlaps; an open issue like a finished one elsewhere is a reuse
