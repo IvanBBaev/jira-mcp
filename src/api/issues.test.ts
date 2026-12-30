@@ -579,6 +579,54 @@ test('listWorklogs flattens the worklog comment and projects the author', async 
   });
 });
 
+test('a short overlapping changelog page resumes after the fresh rows', async () => {
+  const fake = createFakeJiraRequest()
+    .enqueue(
+      jiraOk({
+        startAt: 1,
+        maxResults: 2,
+        values: [{ id: '2' }, { id: '3' }],
+        isLast: false,
+      }),
+    )
+    .enqueue(jiraOk({ startAt: 3, values: [{ id: '4' }], isLast: true }));
+  const result = await listChangelog({
+    jira: fake.fn,
+    issue: KEY,
+    startAt: 2,
+    maxResults: 2,
+    maxPages: 2,
+  });
+  assert.deepEqual(
+    result.histories.map((entry) => entry.id),
+    ['3', '4'],
+  );
+  assert.deepEqual(
+    fake.calls.map((call) => call.query?.startAt),
+    [2, 3],
+  );
+  assert.equal(result.stopReason, 'exhausted');
+});
+
+test('a sliced changelog ends on an exact boundary without a total', async () => {
+  const values = ['1', '2', '3', '4'].map((id) => ({ id }));
+  const fake = createFakeJiraRequest().on(
+    `GET /rest/api/3/issue/${KEY}/changelog`,
+    jiraOk({ startAt: 0, values, isLast: true }),
+  );
+  const options = { jira: fake.fn, issue: KEY, maxResults: 2 };
+  const first = await listChangelog(options);
+  assert.equal(first.nextStartAt, 2);
+  const last = await listChangelog({ ...options, startAt: 2 });
+  assert.deepEqual(
+    last.histories.map((entry) => entry.id),
+    ['3', '4'],
+  );
+  assert.equal(last.partial, false);
+  assert.equal(last.nextStartAt, undefined);
+  assert.equal(fake.calls.length, 2);
+});
+
 test('listChangelog keeps Jira order and passes items through verbatim', async () => {
   // `GET /issue/{key}/changelog` — the `values`/`isLast` classic page. // synthetic
   const body = {
