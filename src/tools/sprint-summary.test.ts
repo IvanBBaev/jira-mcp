@@ -200,6 +200,100 @@ test('[CC-1574] the summary counts, sums and finds the issue added after the sta
   assert.match(JSON.stringify(issuesCall?.query), /customfield_10016/);
 });
 
+test('overlapping sprint pages count a renamed issue once and withhold commitment', async () => {
+  const first = { issues: ISSUES_PAGE.issues.slice(0, 2), nextPageToken: 'tok-2' };
+  const second = {
+    isLast: true,
+    issues: [issue('10002', 'OTHER-2', 'done', 8), ...ISSUES_PAGE.issues.slice(2)],
+  };
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(first), 1)
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(second))
+    .on(SPRINT_ROUTE, jiraOk(SPRINT))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+    .on(FIELDS_ROUTE, jiraOk(FIELDS))
+    .on(CHANGELOG_ROUTE, jiraOk(CHANGELOG));
+  const data = dataOf(
+    await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+  );
+  assert.equal(data.partial, true);
+  assert.ok(data.notes.some((note) => /INCOMPLETE: Jira repeated/.test(note)));
+  assert.equal(data.committed, undefined);
+  assert.equal(data.issues.total, 4);
+  assert.equal(data.estimates?.total, 10.1);
+  assert.deepEqual(data.completion, { issues: 0.5, estimate: 0.297 });
+  assert.deepEqual(data.scopeChanges.added, [
+    { key: 'SAN-2', addedAt: '2026-10-03T12:00:00.000+0000' },
+  ]);
+  assert.deepEqual(fake.lastRequest()?.body, {
+    issueIdsOrKeys: ['SAN-1', 'SAN-2', 'SAN-3', 'SAN-4'],
+    fieldIds: ['customfield_10020'],
+    maxResults: 1000,
+  });
+});
+
+test('discarded sprint rows cannot reserve another issue id or key', async () => {
+  const page = {
+    isLast: true,
+    issues: [
+      issue('10001', 'SAN-1', 'done', 3),
+      issue('10002', 'SAN-1', 'done', 99),
+      issue('10002', 'SAN-2', 'indeterminate', 5),
+      issue('10001', 'SAN-3', 'done', 99),
+      issue('10003', 'SAN-3', 'new', 2),
+    ],
+  };
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(page))
+    .on(SPRINT_ROUTE, jiraOk(SPRINT))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+    .on(FIELDS_ROUTE, jiraOk(FIELDS))
+    .on(CHANGELOG_ROUTE, jiraOk(CHANGELOG));
+  const data = dataOf(
+    await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+  );
+  assert.equal(data.partial, true);
+  assert.equal(data.committed, undefined);
+  assert.equal(data.issues.total, 3);
+  assert.equal(data.estimates?.total, 10);
+  assert.deepEqual(
+    data.rows.map((row) => row.key),
+    ['SAN-1', 'SAN-2', 'SAN-3'],
+  );
+  assert.deepEqual(data.scopeChanges.added, [
+    { key: 'SAN-2', addedAt: '2026-10-03T12:00:00.000+0000' },
+  ]);
+  assert.deepEqual(fake.lastRequest()?.body, {
+    issueIdsOrKeys: ['SAN-1', 'SAN-2', 'SAN-3'],
+    fieldIds: ['customfield_10020'],
+    maxResults: 1000,
+  });
+});
+
+test('a repeated sprint key without ids does not merge unrelated issues', async () => {
+  const page = {
+    isLast: true,
+    issues: [{ key: 'SAN-1' }, { key: 'SAN-2' }, { key: 'san-1' }],
+  };
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(page))
+    .on(SPRINT_ROUTE, jiraOk(SPRINT))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG));
+  const data = dataOf(
+    await sprintSummaryTool.handler(
+      { sprintId: 42, scopeChanges: false },
+      createCtx(fake.fn),
+    ),
+  );
+  assert.equal(data.partial, true);
+  assert.deepEqual(
+    data.rows.map((row) => row.key),
+    ['SAN-1', 'SAN-2'],
+  );
+  assert.equal(data.issues.total, 2);
+  assert.equal(data.issues.unknown, 2);
+});
+
 test('unmatched sprint history cannot add an issue or prove commitment', async () => {
   const addedAt = '2026-10-04T10:00:00.000Z';
   const joined = {

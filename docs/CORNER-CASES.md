@@ -3727,7 +3727,10 @@ Prompts (D125):
   no `boardId` skips the configuration read and says to pass one.
 - **CC-1577** — a sprint past the issue cap is `partial: true` with an
   `INCOMPLETE: only the first N issues` note (naming the total only when Jira
-  reports one, CC-5002), and `committed` is absent.
+  reports one, CC-5002), and `committed` is absent. A repeated issue id or
+  key also makes the summary partial. Only the first accepted occurrence
+  contributes to counts, estimates and history lookup. A discarded row
+  cannot reserve a different id or key for later rows.
 - **CC-1578** — "added after start" is the LAST Sprint-field change after
   `startDate` whose `to` ids hold the sprint and whose `from` ids do not; a
   change before the start, an undated history, another field, or staying in

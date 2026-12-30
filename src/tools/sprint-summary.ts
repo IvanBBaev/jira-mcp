@@ -302,15 +302,19 @@ export function addedAfterStart(
 
 /**
  * Read the sprint's issues, up to the summary's page cap. On Cloud the read is
- * token-paged with no `total` (D501), so every count below is a count of the
- * rows actually read; Data Center still reports a `total`, used only to word
- * the partial note.
+ * token-paged with no `total` (D501). Count distinct issues, even when two
+ * pages overlap. The offset route's `total` only informs the partial note.
  */
 async function readIssues(
   ctx: ToolCtx,
   sprintId: number,
   fields: readonly string[],
-): Promise<{ issues: readonly AgileIssue[]; partial: boolean; total?: number }> {
+): Promise<{
+  issues: readonly AgileIssue[];
+  repeated: boolean;
+  partial: boolean;
+  total?: number;
+}> {
   const loop = await ctx.api.listSprintIssues({
     ...callBase(ctx),
     sprintId,
@@ -318,8 +322,23 @@ async function readIssues(
     pageSize: ctx.api.limits.agilePageSize,
     maxPages: Math.min(MAX_SUMMARY_ISSUE_PAGES, ctx.limits.maxPages),
   });
+  // A moving page boundary can repeat an issue under another key. Keep the
+  // first observation for both the totals and the history lookup. Jira can
+  // omit the id, so also recognise a repeat by key.
+  const keys = new Set<string>();
+  const ids = new Set<string>();
+  const issues = loop.items.filter((issue) => {
+    const key = issue.key.toUpperCase();
+    const id = text(issue.id);
+    // A discarded row must not reserve its other identifier.
+    if (keys.has(key) || (id !== undefined && ids.has(id))) return false;
+    keys.add(key);
+    if (id !== undefined) ids.add(id);
+    return true;
+  });
   return {
-    issues: loop.items,
+    issues,
+    repeated: issues.length !== loop.items.length,
     partial: loop.partial,
     ...(loop.total === undefined ? {} : { total: loop.total }),
   };
@@ -452,6 +471,12 @@ async function summarise(
     ...(estimationField === undefined ? [] : [estimationField]),
   ];
   const read = await readIssues(ctx, args.sprintId, fields);
+  if (read.repeated) {
+    notes.push(
+      'INCOMPLETE: Jira repeated sprint issues. Only the first occurrence of each ' +
+        'issue was counted. Read the sprint again to check for missing issues.',
+    );
+  }
   if (read.partial) {
     notes.push(
       `INCOMPLETE: only the first ${String(read.issues.length)} issues` +
@@ -478,7 +503,8 @@ async function summarise(
   const estimated = estimationField !== undefined;
   const totals = totalsOf(rows, estimated);
 
-  const committedComplete = scope.checked && scope.partial !== true && !read.partial;
+  const partial = read.partial || read.repeated || scope.partial === true;
+  const committedComplete = scope.checked && !partial;
   const committedRows = rows.filter((row) => row.addedAt === undefined);
   const committedEstimate = committedRows.reduce(
     (sum, row) => sum + (row.estimate ?? 0),
@@ -501,7 +527,7 @@ async function summarise(
       : {}),
     scopeChanges: scope,
     rows,
-    partial: read.partial || scope.partial === true,
+    partial,
     notes,
   };
 }
