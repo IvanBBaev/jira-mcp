@@ -321,6 +321,15 @@ function hierarchy(analysis: PortfolioAnalysis): string[] {
 function findingsMap(analysis: PortfolioAnalysis): string[] {
   const edges: string[] = [];
   const nodes = new Map<string, { project: string; label: string }>();
+  // Reserve both endpoints before drawing either. A later edge sharing a
+  // visible issue can still use the last slot when a new pair cannot.
+  const fits = (left: string, right: string): boolean => {
+    if (nodes.size + 2 <= MAX_DIAGRAM_NODES) return true;
+    const a = mermaidId(left);
+    const b = mermaidId(right);
+    const extra = Number(!nodes.has(a)) + Number(a !== b && !nodes.has(b));
+    return nodes.size + extra <= MAX_DIAGRAM_NODES;
+  };
   const node = (key: string, project: string, summary?: string): string => {
     const id = mermaidId(key);
     if (!nodes.has(id)) {
@@ -334,12 +343,14 @@ function findingsMap(analysis: PortfolioAnalysis): string[] {
   };
   for (const finding of analysis.duplicates) {
     if (nodes.size >= MAX_DIAGRAM_NODES) break;
+    if (!fits(finding.a.key, finding.b.key)) continue;
     const a = node(finding.a.key, finding.a.project, finding.a.summary);
     const b = node(finding.b.key, finding.b.project, finding.b.summary);
     edges.push(`  ${a} -.-|"${finding.kind} ${String(finding.score)}"| ${b}`);
   }
   for (const finding of analysis.reuse) {
     if (nodes.size >= MAX_DIAGRAM_NODES) break;
+    if (!fits(finding.existing.key, finding.candidate.key)) continue;
     const a = node(
       finding.existing.key,
       finding.existing.project,
@@ -354,6 +365,7 @@ function findingsMap(analysis: PortfolioAnalysis): string[] {
   }
   for (const finding of analysis.dependencies) {
     if (nodes.size >= MAX_DIAGRAM_NODES) break;
+    if (!fits(finding.blocker, finding.blocked)) continue;
     const blocker = node(finding.blocker, finding.blockerProject);
     const blocked = node(finding.blocked, finding.blockedProject);
     edges.push(`  ${blocker} -->|blocks| ${blocked}`);

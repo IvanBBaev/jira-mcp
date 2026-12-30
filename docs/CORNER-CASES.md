@@ -3201,7 +3201,9 @@ Prompts (D125):
 - **CC-1438** — every section renders, an empty finding list says
   "_None found._", an incomplete sweep is flagged at the top, and a hierarchy
   diagram stops at `MAX_DIAGRAM_NODES` with a note naming how many issues are
-  only in the outline.
+  only in the outline. The findings map shares that limit. With one slot left
+  it skips a pair of new issues but can still draw a link to a visible issue.
+  The map limit does not remove findings from the tables.
 - **CC-1439** — scope is validated before the wire: neither `projects` nor
   `jql`, both, or `updatedWithinDays` with `jql` is a `validation` error with
   nothing sent; project keys are upper-cased, de-duplicated and quoted.

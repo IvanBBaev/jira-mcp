@@ -132,6 +132,27 @@ test('[CC-1438] findings fill the map and the tables; an incomplete sweep is fla
   assert.ok(report.includes('subgraph n_p_API["API"]'));
 });
 
+test('[CC-1438] the findings map admits only whole edges within its node limit', () => {
+  const waiting = (issue: number, blocker: number): SearchIssue =>
+    row(`WEB-${String(issue)}`, 'Waiting', {
+      issuelinks: [
+        { type: { name: 'Blocks' }, inwardIssue: { key: `API-${String(blocker)}` } },
+      ],
+    });
+  const rows = Array.from({ length: MAX_DIAGRAM_NODES / 2 - 1 }, (_, index) =>
+    waiting(index + 1, index + 1),
+  );
+  // Leave one slot, request two new nodes, then reuse the visible API-1.
+  rows.push(waiting(701, 1), waiting(702, 702), waiting(703, 1));
+  const report = renderPortfolioReport(analysePortfolio(rows), META);
+  const map = report.split('flowchart LR\n')[1]?.split('```')[0];
+  assert.ok(map);
+  assert.equal(map.match(/^ {4}n_/gm)?.length, MAX_DIAGRAM_NODES);
+  assert.ok(!map.includes('n_API_702') && !map.includes('n_WEB_702'));
+  assert.ok(map.includes('n_API_1 -->|blocks| n_WEB_703'));
+  assert.ok(report.includes('| **WEB-702** | WEB | **API-702** | API |'));
+});
+
 test('[CC-1438] a hierarchy diagram stops at MAX_DIAGRAM_NODES and says how many were left out', () => {
   const rows: SearchIssue[] = [];
   const total = MAX_DIAGRAM_NODES + 5;
