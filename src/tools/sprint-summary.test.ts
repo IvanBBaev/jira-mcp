@@ -200,6 +200,33 @@ test('[CC-1574] the summary counts, sums and finds the issue added after the sta
   assert.match(JSON.stringify(issuesCall?.query), /customfield_10016/);
 });
 
+test('a different field named Sprint cannot reduce the committed estimate', async () => {
+  const created = '2026-10-04T10:00:00.000Z';
+  const item = { field: 'Sprint', fieldId: 'customfield_90000', from: '', to: '42' };
+  const extra = {
+    issueId: '10001',
+    changeHistories: [{ created, items: [item] }],
+  };
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+    .on(SPRINT_ROUTE, jiraOk(SPRINT))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+    .on(FIELDS_ROUTE, jiraOk(FIELDS))
+    .on(
+      CHANGELOG_ROUTE,
+      jiraOk({ issueChangeLogs: [...CHANGELOG.issueChangeLogs, extra] }),
+    );
+  const data = dataOf(
+    await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+  );
+  assert.deepEqual(data.committed, { issues: 3, estimate: 5.1 });
+  assert.equal(data.rows.find((row) => row.key === 'SAN-1')?.addedAt, undefined);
+
+  // Without a catalog identity the field name is still the available signal.
+  const rows = [{ created, items: [item] }];
+  assert.equal(addedAfterStart(rows, 42, Date.parse(START), new Set<string>()), created);
+});
+
 test('[CC-1575] a future sprint and scopeChanges:false skip the changelog reads', async () => {
   const future = createFakeJiraRequest()
     .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))

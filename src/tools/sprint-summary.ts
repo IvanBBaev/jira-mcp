@@ -276,10 +276,13 @@ export function addedAfterStart(
     const ms = Date.parse(at);
     if (!Number.isFinite(ms) || ms <= latestMs) continue;
     for (const item of history.items) {
-      const fieldId = item['fieldId'];
+      // Another custom field can also be named Sprint. Prefer the catalog
+      // identity when both the catalog and this change supply one.
+      const fieldId = text(item['fieldId']);
       const isSprint =
-        (typeof fieldId === 'string' && sprintFieldIds.has(fieldId)) ||
-        (typeof item['field'] === 'string' && item['field'].toLowerCase() === 'sprint');
+        fieldId !== undefined && sprintFieldIds.size > 0
+          ? sprintFieldIds.has(fieldId)
+          : text(item['field'])?.toLowerCase() === 'sprint';
       if (!isSprint) continue;
       if (
         sprintIdsOf(item['to']).includes(id) &&
