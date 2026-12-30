@@ -579,6 +579,51 @@ test('listWorklogs flattens the worklog comment and projects the author', async 
   });
 });
 
+test('a changelog cannot skip a window or end on a replayed page', async () => {
+  for (const page of [
+    { startAt: 3, values: [{ id: '4' }], isLast: true },
+    { startAt: 0, values: [{ id: '1' }, { id: '2' }], isLast: false },
+    { startAt: 0, values: [{ id: '1' }, { id: '2' }], total: 4 },
+    { startAt: 0, values: [{ id: '1' }, { id: '2' }], total: 4, isLast: true },
+    { startAt: 1.5, values: [{ id: '3' }], isLast: true },
+    { startAt: -1, values: [{ id: '3' }], isLast: true },
+  ]) {
+    const fake = createFakeJiraRequest()
+      .enqueue(
+        jiraOk({
+          startAt: 0,
+          values: [{ id: '1' }, { id: '2' }],
+          isLast: false,
+        }),
+      )
+      .enqueue(jiraOk(page));
+    await assert.rejects(
+      listChangelog({ jira: fake.fn, issue: KEY, maxResults: 2, maxPages: 3 }),
+      isJiraErrorOfKind('unexpected_shape'),
+    );
+    assert.deepEqual(
+      fake.calls.map((call) => call.query?.startAt),
+      [0, 2],
+    );
+  }
+});
+
+test('a replay ending at the requested offset can confirm exhaustion', async () => {
+  const fake = createFakeJiraRequest().enqueue(
+    jiraOk({
+      startAt: 0,
+      values: [{ id: '1' }, { id: '2' }],
+      total: 2,
+      isLast: true,
+    }),
+  );
+  const result = await listChangelog({ jira: fake.fn, issue: KEY, startAt: 2 });
+  assert.deepEqual(result.histories, []);
+  assert.equal(result.stopReason, 'exhausted');
+  assert.equal(result.partial, false);
+  assert.equal(fake.calls.length, 1);
+});
+
 test('a short overlapping changelog page resumes after the fresh rows', async () => {
   const fake = createFakeJiraRequest()
     .enqueue(

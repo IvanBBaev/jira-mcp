@@ -76,9 +76,21 @@ export async function classicList<T>(
     // resumed read never returns the first page again under a later offset
     // (CC-900). UNVERIFIED on a live Data Center host; Cloud honours the window.
     const echoed = typeof data.startAt === 'number' ? data.startAt : asked;
+    // A lower offset can be trimmed. A later one leaves a gap that slicing
+    // cannot repair, even if the server describes this as the last page.
+    if (!Number.isSafeInteger(echoed) || echoed < 0 || echoed > asked) {
+      throw responseShapeError('issue', 'the offset cannot cover the requested window');
+    }
     const skip = echoed < asked ? asked - echoed : 0;
     const ignored = skip > 0 || sent.length > pageSize;
     const rows = ignored ? sent.slice(skip, skip + pageSize) : sent;
+    // A fully replayed window cannot prove exhaustion when its own total
+    // still includes the requested offset, even if it also says isLast.
+    const more =
+      data.isLast === false || (typeof data.total === 'number' && data.total > asked);
+    if (skip > 0 && rows.length === 0 && more) {
+      throw responseShapeError('issue', 'Jira repeated an earlier non-final page');
+    }
     // Jira's end flag applies to the whole response. It still applies after
     // trimming an overlapping prefix, but not while a suffix remains unread.
     const isLast = skip + rows.length < sent.length ? false : data.isLast;
