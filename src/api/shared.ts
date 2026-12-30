@@ -253,23 +253,7 @@ export async function searchPages<T>(
     if (boundary !== undefined) return tokenResult(items, pages, boundary, token);
     if (pages >= maxPages) return tokenResult(items, pages, 'max_pages', token);
 
-    if (token !== undefined) {
-      if (spent.has(token)) {
-        // A repeated cursor is either a Jira bug or a token we already burned;
-        // sending it again would duplicate a page or spin forever. Both are
-        // worse than failing loudly, and `max_pages` would misreport the cause.
-        throw createJiraError({
-          kind: 'unexpected_shape',
-          reason:
-            'Jira handed back a nextPageToken that this search already used. ' +
-            'Tokens are one-time-use, so the loop stopped instead of re-sending it. ' +
-            'Re-run the search from the first page.',
-          remediation:
-            'Re-run the search without a nextPageToken; if it recurs, narrow the JQL.',
-        });
-      }
-      spent.add(token);
-    }
+    if (token !== undefined) spent.add(token.trim());
 
     const spec = withLoopControls(
       options.request({ page: pages, nextPageToken: token }),
@@ -297,9 +281,22 @@ export async function searchPages<T>(
     pages += 1;
     items.push(...page.items);
 
-    const next = normalizeToken(page.nextPageToken);
+    const next = normalizeToken(page.nextPageToken?.trim());
     if (page.isLast === true || next === undefined) {
       return tokenResult(items, pages, 'exhausted', undefined);
+    }
+    // Check before the page or time budget can hand the caller a spent cursor.
+    // A resumed single-page tool call gets a fresh set and cannot detect it.
+    if (spent.has(next)) {
+      throw createJiraError({
+        kind: 'unexpected_shape',
+        reason:
+          'Jira handed back a nextPageToken that this search already used. ' +
+          'Tokens are one-time-use, so the loop stopped instead of re-sending it. ' +
+          'Re-run the search from the first page.',
+        remediation:
+          'Re-run the search without a nextPageToken; if it recurs, narrow the JQL.',
+      });
     }
     token = next;
   }

@@ -308,9 +308,15 @@ function fakeFetch(handler: FakeHandler): FetchLike {
 
 /** The two-page search, which is what most of group 1 asserts against. */
 const searchFetch = (): FetchLike =>
-  fakeFetch((url) =>
-    url.includes('nextPageToken') ? json(200, SEARCH_PAGE_2) : json(200, SEARCH_PAGE_1),
-  );
+  fakeFetch((_url, init) => {
+    // The JQL endpoint sends the cursor in the POST body, not the URL.
+    const body = (init as RequestInit).body;
+    assert.ok(typeof body === 'string');
+    const { nextPageToken } = JSON.parse(body) as { nextPageToken?: string };
+    if (nextPageToken === undefined) return json(200, SEARCH_PAGE_1);
+    assert.equal(nextPageToken, NEXT_PAGE_TOKEN);
+    return json(200, SEARCH_PAGE_2);
+  });
 
 // --- harness ---------------------------------------------------------------
 
@@ -386,9 +392,11 @@ function firstIssue(doc: RecordedDocument): RecordedIssue {
 // ---------------------------------------------------------------------------
 
 test('records two pages through the real api/* path', async () => {
-  const { summary } = await searchRecording();
+  const { summary, doc } = await searchRecording();
   assert.equal(summary.exchanges, 2);
   assert.equal(summary.path, searchOut);
+  assert.equal(searchBody(doc, 1).issues[0]?.key, 'ACME-2');
+  assert.equal(searchBody(doc, 1).nextPageToken, undefined);
 });
 
 const NEEDLES: readonly (readonly [string, string])[] = [

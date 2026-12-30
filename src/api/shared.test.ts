@@ -259,6 +259,61 @@ test('searchPages refuses to re-send a token Jira handed back twice', async () =
   assert.equal(jira.calls.length, 2);
 });
 
+test('a one-page resume cannot return the cursor it just spent', async () => {
+  for (const nextPageToken of ['resume', ' resume ']) {
+    const jira = createFakeJiraRequest().enqueue(
+      jiraOk({ issues: rows(1), nextPageToken }),
+    );
+    await assert.rejects(
+      searchPages<Row>({
+        jira: jira.fn,
+        request: tokenRequest,
+        readPage: readTokenPage,
+        startToken: 'resume',
+        maxPages: 1,
+      }),
+      isJiraErrorOfKind('unexpected_shape'),
+    );
+    assert.equal(jira.calls.length, 1);
+  }
+});
+
+test('a cursor cycle at the page cap fails before handoff', async () => {
+  const jira = createFakeJiraRequest()
+    .enqueue(jiraOk({ issues: rows(1), nextPageToken: 'second' }))
+    .enqueue(jiraOk({ issues: rows(1, 1), nextPageToken: 'first' }));
+  await assert.rejects(
+    searchPages<Row>({
+      jira: jira.fn,
+      request: tokenRequest,
+      readPage: readTokenPage,
+      startToken: 'first',
+      maxPages: 2,
+    }),
+    isJiraErrorOfKind('unexpected_shape'),
+  );
+  assert.equal(jira.calls.length, 2);
+});
+
+test('a final or blank cursor ends the read without a resume handle', async () => {
+  for (const end of [
+    { nextPageToken: 'resume', isLast: true },
+    { nextPageToken: ' \t ' },
+  ]) {
+    const jira = createFakeJiraRequest().enqueue(jiraOk({ issues: rows(1), ...end }));
+    const result = await searchPages<Row>({
+      jira: jira.fn,
+      request: tokenRequest,
+      readPage: readTokenPage,
+      startToken: 'resume',
+      maxPages: 1,
+    });
+    assert.equal(result.stopReason, 'exhausted');
+    assert.equal(result.nextPageToken, undefined);
+    assert.deepEqual(ids(result.items), ['1']);
+  }
+});
+
 test('searchPages refuses to carry a token into a changed query', async () => {
   const jira = createFakeJiraRequest()
     .enqueue(jiraOk({ issues: rows(1, 0), nextPageToken: 't1' }))
