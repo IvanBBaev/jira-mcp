@@ -269,11 +269,12 @@ export function addedAfterStart(
 ): string | undefined {
   const id = String(sprintId);
   let added: string | undefined;
+  let latestMs = startMs;
   for (const history of histories) {
     const at = history.created;
     if (at === undefined) continue;
     const ms = Date.parse(at);
-    if (!Number.isFinite(ms) || ms <= startMs) continue;
+    if (!Number.isFinite(ms) || ms <= latestMs) continue;
     for (const item of history.items) {
       const fieldId = item['fieldId'];
       const isSprint =
@@ -285,6 +286,7 @@ export function addedAfterStart(
         !sprintIdsOf(item['from']).includes(id)
       ) {
         added = at;
+        latestMs = ms;
       }
     }
   }

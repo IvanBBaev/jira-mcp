@@ -356,6 +356,17 @@ test('[CC-1578] the pure helpers: categories, sprint ids, the add test and the t
   assert.deepEqual(totalsOf([], true).completion, { issues: 0, estimate: 0 });
 });
 
+test('a later sprint return wins even when older history follows it', () => {
+  const joined = { field: 'Sprint', from: '41', to: '41, 42' };
+  const latest = '2026-10-04T10:00:00.000-0300';
+  const rows = [
+    { created: '2026-10-06T09:00:00.000Z', items: [{ field: 'status' }] },
+    { created: latest, items: [joined] },
+    { created: '2026-10-04T12:00:00.000Z', items: [joined] },
+  ];
+  assert.equal(addedAfterStart(rows, 42, Date.parse(START), new Set<string>()), latest);
+});
+
 test('[CC-1579] jira_sprint_summary is a read in the agile package and Cloud-only', () => {
   assert.ok(agilePackage.tools.includes(sprintSummaryTool));
   assert.equal(sprintSummaryTool.annotations.readOnlyHint, true);
