@@ -1456,6 +1456,30 @@ function mention(target: MentionTarget): AdfNode {
   };
 }
 
+test('a literal @ before a link cannot create a mention on round trip', () => {
+  const href = 'https://example.test/people/Alice';
+  const link: AdfNode = {
+    type: 'text',
+    text: 'Alice',
+    marks: [{ type: 'link', attrs: { href } }],
+  };
+  const mentions = new Map([['Alice', ALICE]]);
+  for (const text of ['@', 'Contact @', 'Contact \\@']) {
+    const before = { type: 'text', text };
+    const source = doc(para2(before, link));
+    const md = adfToMarkdown(source);
+    assert.deepEqual(extractMentions(md), [], md);
+    assert.deepEqual(adfFromMarkdown(md, { mentions }), source, md);
+    assert.equal(adfToText(source), `${text}Alice`);
+  }
+
+  const parts = [{ type: 'text', text: '@' }, { type: 'inlineCard' }, link];
+  const task = { type: 'taskItem', content: parts };
+  assert.deepEqual(extractMentions(adfToMarkdown(parts)), []);
+  assert.deepEqual(extractMentions(adfToMarkdown(task)), []);
+  assert.deepEqual(extractMentions(`@[Alice](${href})`), ['Alice']);
+});
+
 test('extractMentions: distinct raw tokens in document order', () => {
   assert.deepEqual(extractMentions('Ping @[Alice] and @[Bob], then @[Alice] again'), [
     'Alice',

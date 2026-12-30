@@ -401,6 +401,28 @@ function renderMedia(node: AdfNode, markdown = false): string {
 }
 
 /**
+ * A literal @ before a separately rendered link must not create a mention
+ * token on the next write. Escape only the boundary, never a link target
+ * or code span inside either fragment.
+ */
+function appendRendered(parts: string[], part: string, state: FlattenState): void {
+  if (part === '') return;
+  if (state.markdown && part.startsWith('[')) {
+    const previous = parts.at(-1);
+    if (previous?.endsWith('@') === true) {
+      parts[parts.length - 1] = `${previous.slice(0, -1)}\\@`;
+    }
+  }
+  parts.push(part);
+}
+
+function flattenSequence(content: readonly unknown[], state: FlattenState): string {
+  const parts: string[] = [];
+  for (const child of content) appendRendered(parts, flatten(child, state), state);
+  return parts.join('');
+}
+
+/**
  * `taskItem` → `[x] done` / `[ ] todo`, indented by its enclosing taskLists.
  * A nested list inside the item is rendered separately so it keeps its own
  * indentation instead of being collapsed onto the checkbox line.
@@ -415,12 +437,12 @@ function renderTaskItem(node: AdfNode, state: FlattenState): string {
   const indent = listIndent(state.listDepth);
   const continuation = indent + ' '.repeat(box.length + 1);
   let out = '';
-  let lead = '';
+  const lead: string[] = [];
   let started = false;
 
   const emitLead = (): void => {
-    const body = collapse(lead);
-    lead = '';
+    const body = collapse(lead.join(''));
+    lead.length = 0;
     if (started) {
       // On the markdown path a blank line first, as CC-223's, or the reader
       // would fold the text into the nested list's last item.
@@ -434,13 +456,13 @@ function renderTaskItem(node: AdfNode, state: FlattenState): string {
   for (const child of children) {
     const type = nodeType(child);
     if (type === 'taskList' || type === 'bulletList' || type === 'orderedList') {
-      if (!started || lead !== '') emitLead();
+      if (!started || lead.length > 0) emitLead();
       out += flatten(child, deeper(state));
     } else {
-      lead += flatten(child, deeper(state));
+      appendRendered(lead, flatten(child, deeper(state)), state);
     }
   }
-  if (!started || lead !== '') emitLead();
+  if (!started || lead.length > 0) emitLead();
   return out;
 }
 
@@ -565,7 +587,7 @@ function renderTableRow(node: AdfNode, state: FlattenState): string {
 function flattenChildren(node: AdfNode, state: FlattenState): string {
   if (!Array.isArray(node.content)) return '';
   const content = state.markdown ? mergeCodeRuns(node.content) : node.content;
-  return content.map((child) => flatten(child, state)).join('');
+  return flattenSequence(content, state);
 }
 
 /** A text node carrying a `code` mark, with its marks as one comparable key. */
@@ -640,7 +662,7 @@ function flatten(value: unknown, state: FlattenState): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return literal(value, state);
   if (Array.isArray(value)) {
-    return value.map((item) => flatten(item, deeper(state))).join('');
+    return flattenSequence(value, deeper(state));
   }
   if (!isRecord(value)) return '';
 
