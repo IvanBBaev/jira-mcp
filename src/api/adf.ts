@@ -703,7 +703,9 @@ function flatten(value: unknown, state: FlattenState): string {
       // let an attrs value forge document structure.
       const info = language.replace(/[`\r\n]/g, '').trim();
       const fence = '`'.repeat(Math.max(3, longestBacktickRun(body) + 1));
-      return `${fence}${info}\n${body}\n${fence}\n`;
+      // Fold CR before the list adds its continuation indent and before a
+      // final CR can merge with the newline that introduces the closing fence.
+      return `${fence}${info}\n${lineBreaks(body)}\n${fence}\n`;
     }
     case 'panel': {
       const panelType = literal(attrString(node, 'panelType') ?? 'info', state);

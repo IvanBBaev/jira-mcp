@@ -2231,6 +2231,26 @@ test('[CC-591] markdown: a carriage return in tenant text is a line break, not a
   assert.equal(adfToText(doc(para2(text('a\rb')))), 'a\rb');
 });
 
+test('[CC-591] markdown: code keeps its indentation and final line break after CR folding', () => {
+  const block = (text: string): AdfNode => ({
+    type: 'codeBlock',
+    content: [{ type: 'text', text }],
+  });
+  const list = (text: string) =>
+    doc({
+      type: 'orderedList',
+      attrs: { order: 10 },
+      content: [{ type: 'listItem', content: [block(text), para('after')] }],
+    });
+  const source = 'if ready:\r  first()\r\n  second()\r';
+  const expected = 'if ready:\n  first()\n  second()\n';
+  const md = adfToMarkdown(list(source));
+  assert.equal(md, adfToMarkdown(list(expected)));
+  assert.deepEqual(adfFromMarkdown(md), list(expected));
+  assert.deepEqual(adfFromMarkdown(adfToMarkdown(block('x\r'))), doc(block('x\n')));
+  assert.equal(adfToText(block(source)), '```\n' + source + '\n```');
+});
+
 // --- richTextLoss (V3-53) ---------------------------------------------------
 
 test('CC-5330: richTextLoss names a table and a media group, not their implied children', () => {
