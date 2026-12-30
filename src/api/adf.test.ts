@@ -2166,6 +2166,26 @@ test('[CC-412] markdown: adjacent code spans with the same marks keep their text
   assert.equal(adfToText(doc(para2(code('a'), code('b')))), 'ab');
 });
 
+test('[CC-412] cards with no visible label do not split code runs', () => {
+  const code = (text: string): AdfNode => ({
+    type: 'text',
+    text,
+    marks: [{ type: 'code' }],
+  });
+  const card = { type: 'inlineCard', attrs: { data: {} } };
+  const parts = [code('a'), card, code('b')];
+  const source = doc(para2(...parts));
+  assert.deepEqual(adfFromMarkdown(adfToMarkdown(source)), doc(para2(code('ab'))));
+  assert.equal(adfToText(source), 'ab');
+  assert.equal(adfToMarkdown(parts), '`ab`');
+  assert.equal(adfToMarkdown({ type: 'taskItem', content: parts }), '[ ] `ab`');
+
+  const visible = { type: 'inlineCard', attrs: { data: { name: 'ref' } } };
+  const separated = doc(para2(code('a'), visible, code('b')));
+  assert.equal(adfToMarkdown(separated), '`a`ref`b`');
+  assert.equal(adfToText(separated), 'arefb');
+});
+
 test('[CC-412] ignored annotations do not introduce backticks between code runs', () => {
   const code = (text: string, ...marks: AdfNode[]): AdfNode => ({
     type: 'text',

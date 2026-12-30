@@ -416,9 +416,36 @@ function appendRendered(parts: string[], part: string, state: FlattenState): voi
   parts.push(part);
 }
 
+/**
+ * Adjacent code spans fuse at their backticks (CC-412). Group by rendered
+ * adjacency: a card without a label or URL leaves no separator in Markdown.
+ */
 function flattenSequence(content: readonly unknown[], state: FlattenState): string {
   const parts: string[] = [];
-  for (const child of content) appendRendered(parts, flatten(child, state), state);
+  let pending: CodeRun | undefined;
+  const flush = (): void => {
+    if (pending === undefined) return;
+    appendRendered(parts, applyMarks(lineBreaks(pending.text), pending.node), state);
+    pending = undefined;
+  };
+  const merge = state.markdown && state.depth <= MAX_NODE_DEPTH;
+  for (const child of content) {
+    const run = merge ? codeRun(child) : undefined;
+    if (run !== undefined) {
+      if (pending?.key === run.key) {
+        pending.text += run.text;
+      } else {
+        flush();
+        pending = run;
+      }
+      continue;
+    }
+    const part = flatten(child, state);
+    if (part === '') continue;
+    flush();
+    appendRendered(parts, part, state);
+  }
+  flush();
   return parts.join('');
 }
 
@@ -437,11 +464,11 @@ function renderTaskItem(node: AdfNode, state: FlattenState): string {
   const indent = listIndent(state.listDepth);
   const continuation = indent + ' '.repeat(box.length + 1);
   let out = '';
-  const lead: string[] = [];
+  const lead: unknown[] = [];
   let started = false;
 
   const emitLead = (): void => {
-    const body = collapse(lead.join(''));
+    const body = collapse(flattenSequence(lead, deeper(state)));
     lead.length = 0;
     if (started) {
       // On the markdown path a blank line first, as CC-223's, or the reader
@@ -459,7 +486,7 @@ function renderTaskItem(node: AdfNode, state: FlattenState): string {
       if (!started || lead.length > 0) emitLead();
       out += flatten(child, deeper(state));
     } else {
-      appendRendered(lead, flatten(child, deeper(state)), state);
+      lead.push(child);
     }
   }
   if (!started || lead.length > 0) emitLead();
@@ -586,45 +613,30 @@ function renderTableRow(node: AdfNode, state: FlattenState): string {
 
 function flattenChildren(node: AdfNode, state: FlattenState): string {
   if (!Array.isArray(node.content)) return '';
-  const content = state.markdown ? mergeCodeRuns(node.content) : node.content;
-  return flattenSequence(content, state);
+  return flattenSequence(node.content, state);
 }
 
 /** A text node carrying a `code` mark, with its marks as one comparable key. */
-function codeMarksKey(value: unknown): string | undefined {
+interface CodeRun {
+  key: string;
+  node: AdfNode;
+  text: string;
+}
+
+function codeRun(value: unknown): CodeRun | undefined {
   if (!isRecord(value) || value.type !== 'text' || typeof value.text !== 'string') {
     return undefined;
   }
-  if (!Array.isArray(value.marks)) return undefined;
+  if (value.text === '' || !Array.isArray(value.marks)) return undefined;
   const { code, strong, em, href } = markdownMarks(value.marks);
+  if (!code) return undefined;
   // Annotations disappear in Markdown. Serializing their raw attributes can
   // split a single code span or throw on a cycle in an otherwise ignored mark.
-  return code ? JSON.stringify([strong, em, href]) : undefined;
-}
-
-/**
- * Join adjacent code-marked text nodes whose rendered marks match. Two spans
- * side by side fuse in markdown — `` `a` `` then `` `b` `` reads back as the
- * single span `` a``b `` (CC-412) — and no markup can keep them apart, so they
- * are emitted as the one span they look like.
- */
-function mergeCodeRuns(content: readonly unknown[]): unknown[] {
-  const out: unknown[] = [];
-  let lastKey: string | undefined;
-  for (const child of content) {
-    const key = codeMarksKey(child);
-    const last = out.at(-1);
-    if (key !== undefined && key === lastKey && isRecord(last) && isRecord(child)) {
-      out[out.length - 1] = {
-        ...last,
-        text: `${String(last.text)}${String(child.text)}`,
-      };
-    } else {
-      out.push(child);
-      lastKey = key;
-    }
-  }
-  return out;
+  return {
+    key: JSON.stringify([strong, em, href]),
+    node: value as AdfNode,
+    text: value.text,
+  };
 }
 
 // ---------------------------------------------------------------------------
