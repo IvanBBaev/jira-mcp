@@ -181,7 +181,7 @@ test('a page-cap stop exposes the resume cursor and never the truncated hint', a
 test('jira_list_boards forwards its filters', async () => {
   const fake = createFakeJiraRequest().on(
     BOARDS_ROUTE,
-    jiraOk({ maxResults: 50, startAt: 0, isLast: true, values: [] }),
+    jiraOk({ maxResults: 50, startAt: 100, isLast: true, values: [] }),
   );
 
   const result = await listBoardsTool.handler(

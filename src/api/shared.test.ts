@@ -581,6 +581,63 @@ test('fetchAll walks startAt/maxResults until isLast', async () => {
   );
 });
 
+test('fetchAll rejects a replayed window at the page cap', async () => {
+  const jira = createFakeJiraRequest()
+    .enqueue(jiraOk({ values: rows(2), startAt: 0, maxResults: 2, isLast: false }))
+    .enqueue(jiraOk({ values: rows(2), startAt: 0, maxResults: 2, isLast: false }));
+
+  await assert.rejects(
+    fetchAll<Row>({
+      jira: jira.fn,
+      request: classicRequest,
+      readPage: readClassicPage,
+      pageSize: 2,
+      maxPages: 2,
+    }),
+    isJiraErrorOfKind('unexpected_shape'),
+  );
+  assert.deepEqual(
+    jira.calls.map((call) => call.query?.startAt),
+    [0, 2],
+  );
+});
+
+test('fetchPage rejects a gap even on a final page', async () => {
+  const jira = createFakeJiraRequest().enqueue(
+    jiraOk({ values: rows(1, 4), startAt: 4, isLast: true }),
+  );
+
+  await assert.rejects(
+    fetchPage<Row>({
+      jira: jira.fn,
+      request: classicRequest,
+      readPage: readClassicPage,
+      startAt: 2,
+      maxResults: 2,
+    }),
+    isJiraErrorOfKind('unexpected_shape'),
+  );
+  assert.equal(jira.calls.length, 1);
+});
+
+test('fetchAll resumes from the requested offset when Jira omits the echo', async () => {
+  const jira = createFakeJiraRequest().enqueue(
+    jiraOk({ values: rows(1, 4), maxResults: 2, isLast: false }),
+  );
+
+  const result = await fetchAll<Row>({
+    jira: jira.fn,
+    request: classicRequest,
+    readPage: readClassicPage,
+    startAt: 4,
+    pageSize: 2,
+    maxPages: 1,
+  });
+
+  assert.deepEqual(ids(result.items), ['5']);
+  assert.equal(result.nextStartAt, 6);
+});
+
 test('fetchAll treats a short page as the end', async () => {
   const jira = createFakeJiraRequest()
     .enqueue(jiraOk({ values: rows(2, 0), startAt: 0, maxResults: 2 }))

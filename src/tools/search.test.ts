@@ -1120,7 +1120,7 @@ test('CC-38: no share permission, subscriber or group name reaches the envelope'
 test('jira_list_filters forwards the server-side filters and echoes them', async () => {
   const fake = createFakeJiraRequest().on(
     FILTER_SEARCH_ROUTE,
-    jiraOk(filterPage(0, [1], true)),
+    jiraOk({ ...filterPage(20, [21], true), total: 21 }),
     1,
   );
 
@@ -1137,6 +1137,21 @@ test('jira_list_filters forwards the server-side filters and echoes them', async
   // Echoed back, so a paged result says what it was filtered by.
   assert.equal(result.data?.filterName, 'escalations');
   assert.equal(result.data?.accountId, ACCOUNT_ID);
+});
+
+test('jira_list_filters refuses earlier rows under a later resume offset', async () => {
+  const fake = createFakeJiraRequest().on(
+    FILTER_SEARCH_ROUTE,
+    jiraOk(filterPage(0, [1, 2], true)),
+    1,
+  );
+
+  const result = await listFiltersTool.handler({ startAt: 2 }, ctxOf(fake));
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.kind, 'unexpected_shape');
+  assert.equal(result.data, undefined);
+  assert.equal(fake.calls.length, 1);
 });
 
 test('jira_list_filters omits the filters the caller did not name', async () => {

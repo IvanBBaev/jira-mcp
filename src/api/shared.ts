@@ -407,7 +407,7 @@ export async function fetchAll<T>(
     // advance by rows read stands.
     const hidden =
       page.isLast === false && page.maxResults !== undefined && page.maxResults > read;
-    startAt = (page.startAt ?? startAt) + (hidden ? applied : read);
+    startAt += hidden ? applied : read;
 
     // An explicit `isLast: false` outranks a short page: permission-filtered
     // endpoints (boards, filters, projects) drop rows the caller cannot see and
@@ -429,7 +429,18 @@ async function requestClassicPage<T>(
   cursor: ClassicCursor,
 ): Promise<ClassicPage<T>> {
   const spec = withLoopControls(options.request(cursor), options);
-  return options.readPage(await options.jira(spec));
+  const page = options.readPage(await options.jira(spec));
+  // Endpoint readers may normalize a wider response to the requested window
+  // (CC-900). Any remaining offset mismatch would duplicate rows or skip them,
+  // even when the response claims to be the last page.
+  if (page.startAt !== undefined && page.startAt !== cursor.startAt) {
+    throw createJiraError({
+      kind: 'unexpected_shape',
+      reason: 'The startAt returned by Jira does not match the requested offset.',
+      remediation: 'Restart the list from the first page without a resume offset.',
+    });
+  }
+  return page;
 }
 
 // ---------------------------------------------------------------------------
