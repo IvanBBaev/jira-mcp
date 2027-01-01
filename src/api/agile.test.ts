@@ -2055,6 +2055,30 @@ test('CC-1482: a board configuration without an id is an unexpected shape', asyn
   assert.match(error.message, /board\.id/);
 });
 
+test('CC-1482: the board configuration must identify the board in the request', async () => {
+  const matching = createFakeJiraRequest().on(
+    BOARD_CONFIG_ROUTE,
+    jiraOk(boardConfigBody()),
+  );
+  const config = await getBoardConfiguration({ jira: matching.fn, boardId: ' 7 ' });
+  assert.equal(config.boardId, 7);
+  assert.deepEqual(matching.routes(), [BOARD_CONFIG_ROUTE]);
+
+  for (const [boardId, id] of [
+    ['7', 8],
+    ['9007199254740992', Number('9007199254740993')],
+  ] as const) {
+    const path = `GET /rest/agile/1.0/board/${boardId}/configuration`;
+    const jira = createFakeJiraRequest().on(path, jiraOk({ ...boardConfigBody(), id }));
+    const error = asJiraError(
+      await caught(() => getBoardConfiguration({ jira: jira.fn, boardId })),
+    );
+    assert.equal(error.kind, 'unexpected_shape');
+    assert.match(error.message, /board\.id/);
+    assert.deepEqual(jira.routes(), [path]);
+  }
+});
+
 test('CC-1482: getBoardConfiguration rejects a board id that is not one, before the wire', async () => {
   const jira = createFakeJiraRequest();
 

@@ -923,7 +923,16 @@ export async function getBoardConfiguration(
       ...writeControls(options),
     }),
   );
-  return narrowBoardConfiguration(response.data, 'GET /board/{boardId}/configuration');
+  const config = narrowBoardConfiguration(
+    response.data,
+    'GET /board/{boardId}/configuration',
+  );
+  if (!Number.isSafeInteger(config.boardId) || String(config.boardId) !== boardId) {
+    throw unexpectedShape(
+      'GET /board/{boardId}/configuration could not confirm the requested board.id.',
+    );
+  }
+  return config;
 }
 
 /**

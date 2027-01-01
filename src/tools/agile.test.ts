@@ -257,6 +257,19 @@ test('CC-1484: jira_get_board_config returns the narrowed configuration', async 
   assert.equal(result._untrusted, undefined);
 });
 
+test('CC-1484: jira_get_board_config does not expose a different board', async () => {
+  const fake = createFakeJiraRequest().on(
+    BOARD_CONFIG_ROUTE,
+    jiraOk({ id: 18, name: 'Other board' }),
+  );
+  const result = await getBoardConfigTool.handler({ boardId: 17 }, createCtx(fake.fn));
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.kind, 'unexpected_shape');
+  assert.equal(result.data, undefined);
+  assert.deepEqual(fake.routes(), [BOARD_CONFIG_ROUTE]);
+});
+
 test('jira_get_board_config refuses a non-integer board id in the schema', () => {
   assert.equal(getBoardConfigTool.input.safeParse({ boardId: 'ABC' }).success, false);
   assert.equal(getBoardConfigTool.input.safeParse({ boardId: 0 }).success, false);

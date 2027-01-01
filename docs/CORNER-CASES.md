@@ -3335,8 +3335,9 @@ Prompts (D125):
   rank field.
 - **CC-1481** — a Kanban board on a user location keeps no project key or id;
   a numeric filter id is returned as a string.
-- **CC-1482** — a configuration without a board id is `unexpected_shape`
-  naming `board.id`; an invalid `boardId` is refused before any request.
+- **CC-1482** — a configuration with a missing, mismatched or unsafe board id
+  is `unexpected_shape` naming `board.id`. An invalid `boardId` is refused
+  before any request.
 - **CC-1483** — an unknown or invisible board stays `not_found`.
 - **CC-1484** — `jira_get_board_config` returns `{ board }` without the
   untrusted brand.
@@ -3743,7 +3744,9 @@ Prompts (D125):
   with the reason and `committed` is absent. Issue totals stay available.
 - **CC-1576** — a board that does not estimate with a field yields counts only
   (no `estimates`, no estimate ratio) and a note; a sprint with no board and
-  no `boardId` skips the configuration read and says to pass one.
+  no `boardId` skips the configuration read and says to pass one. An explicit
+  `boardId` takes precedence over the sprint's origin board. The configuration
+  must identify the selected board before the summary reads issues (CC-1482).
 - **CC-1577** — a sprint past the issue cap is `partial: true` with an
   `INCOMPLETE: only the first N issues` note (naming the total only when Jira
   reports one, CC-5002), and `committed` is absent. A repeated issue id or

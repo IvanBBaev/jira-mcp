@@ -672,6 +672,29 @@ test('a planned start date does not establish a future sprint commitment', async
   assert.equal(fake.calls.length, 3);
 });
 
+test('[CC-1576] an explicit board override must get its own estimation field', async () => {
+  const route = 'GET /rest/agile/1.0/board/18/configuration';
+  const args = { sprintId: 42, boardId: 18, scopeChanges: false };
+  const fakeFor = (id: number) =>
+    createFakeJiraRequest()
+      .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+      .on(SPRINT_ROUTE, jiraOk(SPRINT))
+      .on(route, jiraOk({ ...BOARD_CONFIG, id }));
+
+  const wrong = fakeFor(SPRINT.originBoardId);
+  const result = await sprintSummaryTool.handler(args, createCtx(wrong.fn));
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.kind, 'unexpected_shape');
+  assert.equal(result.data, undefined);
+  assert.deepEqual(wrong.routes(), [SPRINT_ROUTE, route]);
+
+  const matching = fakeFor(18);
+  const data = dataOf(await sprintSummaryTool.handler(args, createCtx(matching.fn)));
+  assert.equal(data.boardId, 18);
+  assert.equal(data.estimationField, 'customfield_10016');
+  assert.deepEqual(matching.routes(), [SPRINT_ROUTE, route, SPRINT_ISSUES_ROUTE]);
+});
+
 test('[CC-1576] a board without a field estimate counts issues only; no board says so', async () => {
   const counted = createFakeJiraRequest()
     .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
