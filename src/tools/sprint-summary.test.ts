@@ -773,6 +773,22 @@ test('[CC-1576] a board without a field estimate counts issues only; no board sa
   assert.ok(orphan.notes.some((note) => /Pass boardId/.test(note)));
 });
 
+test('[CC-5006] a broken sprint cursor stops the report before history', async () => {
+  const page = { ...ISSUES_PAGE, isLast: false, nextPageToken: { page: 2 } };
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ROUTE, jiraOk(SPRINT))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(page));
+  const result = await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn));
+  assert.equal(result.error?.kind, 'unexpected_shape');
+  assert.equal(result.data, undefined);
+  assert.deepEqual(fake.routes(), [
+    SPRINT_ROUTE,
+    BOARD_CONFIG_ROUTE,
+    SPRINT_ISSUES_ROUTE,
+  ]);
+});
+
 test('[CC-1577][CC-5002] a sprint larger than the issue cap is partial and says how far it got', async () => {
   // Cloud reports no total on this root (D501), so the note cannot name one.
   const page = { issues: ISSUES_PAGE.issues, nextPageToken: 'tok-2' };

@@ -79,7 +79,7 @@ import {
   type TokenPaginateBase,
 } from './shared.js';
 import { isRecord } from './guards.js';
-import { runClassic, writeControls } from './wire.js';
+import { issuePageCursor, runClassic, writeControls } from './wire.js';
 export { listSprintIssuesDataCenter } from './datacenter/agile.js';
 
 // ---------------------------------------------------------------------------
@@ -1662,10 +1662,7 @@ function readTokenCollection(
   }
   return {
     items: rows.map((row) => narrowIssue(row, endpoint)),
-    ...(typeof body.nextPageToken === 'string'
-      ? { nextPageToken: body.nextPageToken }
-      : {}),
-    ...(typeof body.isLast === 'boolean' ? { isLast: body.isLast } : {}),
+    ...issuePageCursor(body, endpoint),
   };
 }
 

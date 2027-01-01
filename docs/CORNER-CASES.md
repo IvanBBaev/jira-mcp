@@ -3820,7 +3820,11 @@ Placeholder ids — renumber once the parallel wave that owns the next free rang
   (D525) refuses too, keeps its kind and gains the CC-34 "the Agile API itself
   may be unavailable" remediation.
 - **CC-5006** — a software page without an `issues` array is
-  `unexpected_shape`.
+  `unexpected_shape`. On Cloud software and JQL issue pages a non-null
+  `nextPageToken` of the wrong type also yields `unexpected_shape` unless
+  `isLast: true` explicitly finishes the read. A page marked `isLast: false`
+  must supply a nonblank token. A broken cursor must not turn a partial
+  result into a complete report.
 - **CC-5007** — under `JIRA_PROJECTS` the software root admits only the
   sprint-issue and board backlog/issue GETs, adds the project clause to their
   JQL like the agile routes, and refuses an out-of-scope board and any other

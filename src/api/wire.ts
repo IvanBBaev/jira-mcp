@@ -30,6 +30,7 @@ import {
   type ClassicCursor,
   type ClassicLoopResult,
   type ClassicPage,
+  type TokenPage,
 } from './shared.js';
 
 /** The remediation every "Jira returned an unexpected shape" error carries. */
@@ -125,6 +126,29 @@ export function shapeError(reason: string, remediation?: string): JiraError {
 /** `Jira's <domain> response could not be read: <what>.`, without a remediation. */
 export function responseShapeError(domain: string, what: string): JiraError {
   return shapeError(`Jira's ${domain} response could not be read: ${what}.`);
+}
+
+/** A malformed cursor on a Cloud issue page must not look like exhaustion. */
+export function issuePageCursor(
+  body: Readonly<Record<string, unknown>>,
+  domain: string,
+): Omit<TokenPage<unknown>, 'items'> {
+  const { isLast, nextPageToken } = body;
+  if (isLast === true) return { isLast };
+  if (
+    nextPageToken !== undefined &&
+    nextPageToken !== null &&
+    typeof nextPageToken !== 'string'
+  ) {
+    throw responseShapeError(domain, '"nextPageToken" is not a string');
+  }
+  if (isLast === false && !nextPageToken?.trim()) {
+    throw responseShapeError(domain, 'a non-final page has no usable "nextPageToken"');
+  }
+  return {
+    ...(typeof nextPageToken === 'string' ? { nextPageToken } : {}),
+    ...(isLast === false ? { isLast } : {}),
+  };
 }
 
 /** The default {@link requireRecord} failure: "Jira returned a <what> that is not…". */

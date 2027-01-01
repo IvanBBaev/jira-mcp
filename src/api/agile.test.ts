@@ -598,6 +598,17 @@ test('CC-5001: a Cloud startAt of 0 is accepted and never sent', async () => {
   assert.equal(jira.lastRequest()?.query?.startAt, undefined);
 });
 
+test('CC-5006: a malformed backlog cursor cannot end the read silently', async () => {
+  const page = { issues: [issueRow('ABC-1', '10001')], nextPageToken: 12 };
+  const jira = createFakeJiraRequest().enqueue(jiraOk(page));
+  const error = asJiraError(
+    await caught(() => listBacklogIssues({ jira: jira.fn, boardId: 7 })),
+  );
+  assert.equal(error.kind, 'unexpected_shape');
+  assert.match(error.message, /nextPageToken/);
+  assert.equal(jira.calls.length, 1);
+});
+
 test('CC-5006: a software page without an issues array is unexpected_shape', async () => {
   const jira = createFakeJiraRequest().on(
     'GET /rest/software/1.0/sprint/21/issue',

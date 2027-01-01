@@ -49,7 +49,7 @@ import {
   type TokenPaginateBase,
 } from './shared.js';
 import { isRecord } from './guards.js';
-import { responseShapeError } from './wire.js';
+import { issuePageCursor, responseShapeError } from './wire.js';
 export {
   DATACENTER_SEARCH_PATH,
   DATACENTER_CURSOR_PREFIX,
@@ -410,10 +410,7 @@ function readSearchPage(response: JiraResponse): TokenPage<SearchIssue> {
   }
   return {
     items: (rows ?? []).map(toSearchIssue),
-    ...(typeof data.nextPageToken === 'string'
-      ? { nextPageToken: data.nextPageToken }
-      : {}),
-    ...(typeof data.isLast === 'boolean' ? { isLast: data.isLast } : {}),
+    ...issuePageCursor(data, 'search'),
   };
 }
 

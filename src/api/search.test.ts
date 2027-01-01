@@ -145,6 +145,39 @@ test('walks the token protocol across three pages and never builds a legacy path
   assert.equal(jira.calls[0]?.safe, true, 'a read over POST is replayable');
 });
 
+test('[CC-5006] malformed search cursors cannot truncate a multi-page read', async () => {
+  for (const nextPageToken of [0, false, {}, ['next'], null, undefined, '', '  ']) {
+    const jira = createFakeJiraRequest()
+      .enqueue(jiraOk({ issues: [issue('10001', 'ABC-1')], nextPageToken: 'next' }))
+      .enqueue(jiraOk({ issues: [], isLast: false, nextPageToken }));
+    await assert.rejects(
+      searchIssues({ jira: jira.fn, jql: JQL, maxPages: 2 }),
+      isJiraErrorOfKind('unexpected_shape'),
+    );
+    assert.deepEqual(jira.routes(), [SEARCH_ROUTE, SEARCH_ROUTE]);
+  }
+});
+
+test('[CC-5006] a non-final page with a usable token continues the search', async () => {
+  const jira = createFakeJiraRequest()
+    .enqueue(jiraOk({ issues: [], isLast: false, nextPageToken: ' second ' }))
+    .enqueue(jiraOk({ issues: [issue('10001', 'ABC-1')], isLast: true }));
+  const result = await searchIssues({ jira: jira.fn, jql: JQL, maxPages: 2 });
+  assert.equal(result.stopReason, 'exhausted');
+  assert.deepEqual(keys(result.issues), ['ABC-1']);
+  assert.equal(bodyOf(jira.calls[1])['nextPageToken'], 'second');
+});
+
+test('[CC-5006] null or an explicit last page ends the search', async () => {
+  for (const cursor of [{ nextPageToken: null }, { isLast: true, nextPageToken: 0 }]) {
+    const jira = createFakeJiraRequest().enqueue(jiraOk({ issues: [], ...cursor }));
+    const result = await searchIssues({ jira: jira.fn, jql: JQL, maxPages: 2 });
+    assert.equal(result.stopReason, 'exhausted');
+    assert.equal(result.nextPageToken, undefined);
+    assert.equal(jira.calls.length, 1);
+  }
+});
+
 test('a page carrying no more token ends the loop as exhausted', async () => {
   const jira = createFakeJiraRequest().enqueue(
     jiraOk({ issues: [issue('10001', 'ABC-1')] }), // synthetic
