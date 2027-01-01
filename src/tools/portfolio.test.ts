@@ -98,12 +98,12 @@ function page(rows: readonly Record<string, unknown>[], nextPageToken?: string):
   };
 }
 
-function boards(project: string, names: readonly string[]): unknown {
+function boards(project: string, names: readonly string[], isLast = true): unknown {
   // synthetic — GET /rest/agile/1.0/board?projectKeyOrId=…
   return {
     maxResults: 50,
     startAt: 0,
-    isLast: true,
+    isLast,
     values: names.map((name, index) => ({
       id: index + 1,
       name,
@@ -291,6 +291,22 @@ test('[CC-1441] a not_found or permission board lookup notes the project and car
   });
 });
 
+test('[CC-1441] a filtered first board page cannot prove there are no boards', async () => {
+  const fake = createFakeJiraRequest()
+    .on(SEARCH_ROUTE, jiraOk(page(ROWS)))
+    .on(forProject('MOB'), jiraOk(boards('MOB', [], false)))
+    .on(forProject('WEB'), jiraOk(boards('WEB', ['Web scrum'], false)));
+  const data = dataOf(
+    await analyzePortfolioTool.handler({ projects: ['WEB', 'MOB'] }, createCtx(fake.fn)),
+  );
+  assert.equal(data.scope.partial, false);
+  assert.deepEqual(data.boards, {
+    byProject: { WEB: ['Web scrum'] },
+    note: 'Board names for MOB are incomplete. Board names for WEB are incomplete.',
+  });
+  assert.equal(fake.calls.filter((call) => call.path === '/board').length, 2);
+});
+
 test('[CC-1441] an unsupported board lookup stops the lookups after the first project', async () => {
   const fake = createFakeJiraRequest()
     .on(SEARCH_ROUTE, jiraOk(page(ROWS)))
@@ -382,6 +398,29 @@ test('[CC-1443] the report goes through the store under a clock-derived name; ke
     'no Jira text in the result',
   );
   assert.equal(result._untrusted, undefined);
+});
+
+test('the report distinguishes missing board pages from a complete empty list', async () => {
+  let document = '';
+  const store: ReportStore = {
+    dir: '/reports',
+    write(name, text) {
+      document = text;
+      return Promise.resolve({
+        name,
+        path: `/reports/${name}`,
+        bytes: Buffer.byteLength(text),
+      });
+    },
+  };
+  const fake = createFakeJiraRequest()
+    .on(SEARCH_ROUTE, jiraOk(page(ROWS)))
+    .on(forProject('MOB'), jiraOk(boards('MOB', [], false)))
+    .on(forProject('WEB'), jiraOk(boards('WEB', [])));
+  dataOf(await reportToolOf(store)({ projects: ['WEB', 'MOB'] }, createCtx(fake.fn)));
+  assert.match(document, /Board names for MOB are incomplete/);
+  assert.ok(document.includes('| **MOB** | — |'));
+  assert.ok(document.includes('| **WEB** | (none) |'));
 });
 
 test('reportFileName is a UTC stamp without milliseconds', () => {

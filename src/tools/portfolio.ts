@@ -275,6 +275,12 @@ async function boardsOf(
         projectKeyOrId: project,
         maxPages: 1,
       });
+      if (loop.partial) {
+        notes.push(`Board names for ${project} are incomplete.`);
+        // A permission-filtered first page can be empty while more pages
+        // remain. Only a complete empty list should render as "(none)".
+        if (loop.items.length === 0) continue;
+      }
       byProject[project] = loop.items.map((board) => board.name).sort();
     } catch (error) {
       if (!isJiraError(error) || !SOFT_BOARD_ERRORS.has(error.kind)) throw error;
