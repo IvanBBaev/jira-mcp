@@ -3488,6 +3488,7 @@ test('[CC-1549] getChangelogsBulk sends one POST and shapes histories like listC
   );
 
   let unmatched = 0;
+  let unreadable = 0;
   const result = await getChangelogsBulk({
     jira: fake.fn,
     issues: [KEY, ` ${KEY} `, '10002'],
@@ -3495,6 +3496,9 @@ test('[CC-1549] getChangelogsBulk sends one POST and shapes histories like listC
     maxResults: 50,
     onUnmatchedHistory: () => {
       unmatched += 1;
+    },
+    onUnreadableHistory: () => {
+      unreadable += 1;
     },
   });
 
@@ -3517,7 +3521,9 @@ test('[CC-1549] getChangelogsBulk sends one POST and shapes histories like listC
   });
   // The missing reference is reported internally, never added to the page.
   assert.equal(unmatched, 1);
+  assert.equal(unreadable, 1);
   assert.equal('onUnmatchedHistory' in result, false);
+  assert.equal('onUnreadableHistory' in result, false);
   assert.deepEqual(result.issues, [
     { issueId: '10001', histories: single.histories },
     { issueId: '10002', histories: [] },

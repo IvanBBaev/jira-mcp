@@ -125,11 +125,16 @@ export async function getChangelogsBulk(
   const refs = new Set(requested);
   for (const block of blocks) {
     const record = asRecord(block);
-    if (record === undefined) continue;
+    if (record === undefined) {
+      options.onUnreadableHistory?.();
+      continue;
+    }
     if (record.issueId === undefined || record.issueId === null) {
       // The public page omits anonymous blocks. A summary still needs to
       // distinguish discarded evidence from a genuinely empty history.
-      if (isUnknownArray(record.changeHistories) && record.changeHistories.length > 0) {
+      if (!isUnknownArray(record.changeHistories)) {
+        options.onUnreadableHistory?.();
+      } else if (record.changeHistories.length > 0) {
         options.onUnmatchedHistory?.();
       }
       continue;
@@ -141,6 +146,12 @@ export async function getChangelogsBulk(
     const histories: ChangelogEntry[] = [];
     for (const row of record.changeHistories) {
       const entry = shapeChangelogEntry(row, options.deployment);
+      // The public projection skips bad rows and items. A summary cannot
+      // distinguish that loss from a genuine empty history after projection.
+      const items = asRecord(row)?.items;
+      if (!isUnknownArray(items) || items.length !== entry?.items.length) {
+        options.onUnreadableHistory?.();
+      }
       if (entry !== undefined) histories.push(entry);
     }
     issues.push({ issueId, histories });

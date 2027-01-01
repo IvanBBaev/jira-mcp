@@ -421,6 +421,52 @@ test('[CC-1578] anonymous histories on an earlier page cannot prove commitment',
   }
 });
 
+test('[CC-1578] dropped history data cannot certify a complete commitment', async () => {
+  const change = { field: 'Sprint', from: '41', to: '41, 42' };
+  const created = '2026-10-04T10:00:00.000Z';
+  const block = (items: unknown) => ({
+    issueId: '10004',
+    changeHistories: [{ created, items }],
+  });
+  const empty = block([]);
+  const mixed = block([change, null]);
+  for (const first of [
+    null,
+    { changeHistories: {} },
+    { issueId: '10004', changeHistories: [null] },
+    block(change),
+    block([null]),
+    mixed,
+    empty,
+  ]) {
+    const page = { issueChangeLogs: [first], nextPageToken: 'next' };
+    const fake = createFakeJiraRequest()
+      .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+      .on(SPRINT_ROUTE, jiraOk(SPRINT))
+      .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+      .on(FIELDS_ROUTE, jiraOk(FIELDS))
+      .on(CHANGELOG_ROUTE, jiraOk(page), 1)
+      .on(CHANGELOG_ROUTE, jiraOk(CHANGELOG));
+    const data = dataOf(
+      await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+    );
+    assert.equal(data.issues.total, 4);
+    assert.deepEqual(
+      data.scopeChanges.added?.map((row) => row.key),
+      first === mixed ? ['SAN-2', 'SAN-4'] : ['SAN-2'],
+    );
+    if (first === empty) {
+      assert.equal(data.partial, false);
+      assert.equal(data.committed?.issues, 3);
+    } else {
+      assert.equal(data.partial, true);
+      assert.equal(data.scopeChanges.partial, true);
+      assert.match(data.scopeChanges.note ?? '', /INCOMPLETE: .*could not be read/);
+      assert.equal(data.committed, undefined);
+    }
+  }
+});
+
 test('[CC-1578] order additions within the start millisecond', async () => {
   const startDate = '2026-10-01T10:00:00.123400+0100';
   const join = (created: string) => ({

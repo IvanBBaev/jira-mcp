@@ -350,6 +350,8 @@ export interface GetChangelogsBulkBase extends IssueRequestBase {
   readonly nextPageToken?: string | undefined;
   /** Notify a summariser when a nonempty history block has no issue reference. */
   readonly onUnmatchedHistory?: () => void;
+  /** Tell the summariser when the public page dropped malformed history data. */
+  readonly onUnreadableHistory?: () => void;
 }
 
 export type GetChangelogsBulkOptions = GetChangelogsBulkBase & BudgetGuard;

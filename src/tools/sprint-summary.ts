@@ -430,6 +430,7 @@ async function readScopeChanges(
   const historiesByKey = new Map<string, HistoryLike[]>();
   const seenTokens = new Set<string>();
   let unmatched = false;
+  let unreadable = false;
   let repeatedToken = false;
   let token: string | undefined;
   let pages = 0;
@@ -443,6 +444,9 @@ async function readScopeChanges(
       ...(token === undefined ? {} : { nextPageToken: token }),
       onUnmatchedHistory: () => {
         unmatched = true;
+      },
+      onUnreadableHistory: () => {
+        unreadable = true;
       },
     });
     pages += 1;
@@ -495,6 +499,9 @@ async function readScopeChanges(
   const notes: string[] = [];
   if (unmatched) {
     notes.push('INCOMPLETE: some histories could not be matched to sprint issues.');
+  }
+  if (unreadable) {
+    notes.push('INCOMPLETE: some changelog entries or changes could not be read.');
   }
   if (undatedGain) {
     notes.push('INCOMPLETE: some sprint additions had no usable timestamp.');

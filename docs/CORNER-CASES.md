@@ -3764,7 +3764,9 @@ Prompts (D125):
   without a usable timestamp makes the scope partial and suppresses
   `committed`. A nonempty changelog block with no issue id also makes the
   scope partial, even on an earlier page. A block without an id and with
-  an empty history does not.
+  an empty history does not. Malformed history blocks, entries or change
+  items discarded by the public page also make the scope partial, even
+  if the next page is intact. An empty array of changes is valid.
   Dated additions matched by numeric id or requested key remain visible.
 - **CC-1579** — the tool is a read in `agile` and is not on the Data Center
   allowlist.
