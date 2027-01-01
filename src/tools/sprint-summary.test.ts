@@ -153,6 +153,16 @@ function fullFake(): ReturnType<typeof createFakeJiraRequest> {
     .on(CHANGELOG_ROUTE, jiraOk(CHANGELOG));
 }
 
+test('[CC-1574] a different sprint stops the summary before any board or issue reads', async () => {
+  const fake = createFakeJiraRequest().on(SPRINT_ROUTE, jiraOk({ ...SPRINT, id: 43 }));
+  const result = await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn));
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.kind, 'unexpected_shape');
+  assert.equal(result.data, undefined);
+  assert.deepEqual(fake.routes(), [SPRINT_ROUTE]);
+});
+
 test('[CC-1574] the summary counts, sums and finds the issue added after the start', async () => {
   const fake = fullFake();
   const result = await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn));

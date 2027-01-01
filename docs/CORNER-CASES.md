@@ -793,7 +793,7 @@ with a note, and gaps stay gaps.
   remediation exactly like the other sprint writes. The documented consequence —
   open issues move to the backlog — is stated in the tool description, and the
   before-state's `state` field is the auditable record of what state the sprint
-  died in.
+  died in. A single-sprint read must first identify that same sprint (CC-1574).
 - **CC-125** Reassignment targets are visible in the plan surface.
   `PlannedRequest` carries no query or body detail (the CC-63 rule), so
   `moveIssuesTo`, `moveFixIssuesTo` and `moveAffectedIssuesTo` ride in the
@@ -3734,7 +3734,9 @@ Prompts (D125):
   places, the issue whose Sprint field gained the sprint after `startDate`
   listed under `scopeChanges.added` and flagged on its row, and `committed` as
   all minus added. The changelog asks only for the Sprint field (found by its
-  `gh-sprint` custom type), for every issue the sprint lists.
+  `gh-sprint` custom type), for every issue the sprint lists. If the sprint
+  read returns a different id or an unsafe integer, the summary stops with
+  `unexpected_shape` before reading the board or any issues.
 - **CC-1575** — a future sprint, a missing or invalid `startDate`, or
   `scopeChanges: false` skips the field catalog and changelog. A start needs
   a real calendar date and an explicit zone. `scopeChanges.checked` is false

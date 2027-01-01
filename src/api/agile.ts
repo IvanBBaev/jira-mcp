@@ -946,7 +946,14 @@ export async function getSprint(options: GetSprintOptions): Promise<AgileSprint>
       ...writeControls(options),
     }),
   );
-  return narrowSprint(response.data, 'GET /sprint/{sprintId}');
+  const sprint = narrowSprint(response.data, 'GET /sprint/{sprintId}');
+  // Both the summary and the delete plan use this record with the requested id.
+  if (!Number.isSafeInteger(sprint.id) || String(sprint.id) !== sprintId) {
+    throw unexpectedShape(
+      'GET /sprint/{sprintId} could not confirm the requested sprint.id.',
+    );
+  }
+  return sprint;
 }
 
 // ---------------------------------------------------------------------------

@@ -1770,6 +1770,28 @@ test('getSprint reads one sprint from the agile root and narrows it', async () =
   });
 });
 
+test('getSprint checks the returned id against the trimmed request path', async () => {
+  const route = 'GET /rest/agile/1.0/sprint/42';
+  const matching = createFakeJiraRequest().on(route, jiraOk(sprintRow(42, 'active')));
+  const sprint = await getSprint({ jira: matching.fn, sprintId: ' 42 ' });
+  assert.equal(sprint.id, 42);
+  assert.deepEqual(matching.routes(), [route]);
+
+  for (const [requested, returned] of [
+    ['42', 43],
+    ['9007199254740992', Number('9007199254740993')],
+  ] as const) {
+    const path = `GET /rest/agile/1.0/sprint/${requested}`;
+    const jira = createFakeJiraRequest().on(path, jiraOk(sprintRow(returned, 'active')));
+    const error = asJiraError(
+      await caught(() => getSprint({ jira: jira.fn, sprintId: requested })),
+    );
+    assert.equal(error.kind, 'unexpected_shape');
+    assert.match(error.message, /sprint\.id/);
+    assert.deepEqual(jira.routes(), [path]);
+  }
+});
+
 test('getSprint rejects a sprint id that is not one, before the wire', async () => {
   const jira = createFakeJiraRequest();
 

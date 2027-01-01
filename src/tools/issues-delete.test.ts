@@ -1352,6 +1352,21 @@ test('CC-124: the sprint snapshot records the state — an audit trail, not a gu
   assert.equal(fake.lastRequest()?.safe, undefined, 'an unsafe write is never replayed');
 });
 
+test('CC-124: the plan cannot use a different sprint as its before-state', async () => {
+  const fake = createFakeJiraRequest().on(
+    SPRINT_ROUTE,
+    jiraOk({ ...SPRINT_BODY, id: SPRINT_ID + 1 }),
+  );
+  const gate = createWriteGate({ writeMode: 'plan', allowIrreversible: true });
+  const result = await gate.execute(
+    callOf(deleteSprintTool, { sprintId: SPRINT_ID }, {}, fake.fn),
+  );
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.kind, 'unexpected_shape');
+  assert.deepEqual(fake.routes(), [SPRINT_ROUTE]);
+});
+
 test('a sprint that is only an id and a name still plans honestly', async () => {
   // A sprint that was never started has no dates, no goal, often no board
   // echo; the snapshot then holds the identity and nothing invented.
