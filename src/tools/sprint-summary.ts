@@ -263,12 +263,27 @@ const SPRINT_TIMESTAMP =
 /** Require an instant independent of the host zone. Jira also sends compact offsets. */
 function sprintTime(value: string | undefined): number {
   if (value === undefined || !SPRINT_TIMESTAMP.test(value)) return NaN;
-  const ms = Date.parse(value);
+  // V8 can read .0100000000 as 100 ms. Parse only the millisecond part,
+  // leaving the remaining digits for the exact comparison below. Check
+  // 24:00 first so a nonzero tail cannot become valid midnight.
+  if (value.includes('T24:') && /\.\d*[1-9]/.test(value)) return NaN;
+  const ms = Date.parse(value.replace(/(\.\d{3})\d+/, '$1'));
   if (!Number.isFinite(ms)) return NaN;
   // Date.parse rolls September 31 into October. Compare the local calendar
   // day separately, since applying a valid offset can also cross midnight.
   const day = value.slice(0, 10);
   return new Date(day).toISOString().startsWith(day) ? ms : NaN;
+}
+
+// sprintTime omits digits after milliseconds. Compare the remaining
+// decimal digits only on a tie, padding on the right so .1234 equals .123400.
+function compareSubMillis(a: string | undefined, b: string | undefined): number {
+  const tail = /\.\d{3}(\d+)/;
+  const left = tail.exec(a ?? '')?.[1] ?? '';
+  const right = tail.exec(b ?? '')?.[1] ?? '';
+  const x = left.padEnd(right.length, '0');
+  const y = right.padEnd(left.length, '0');
+  return x < y ? -1 : x > y ? 1 : 0;
 }
 
 /**
@@ -290,6 +305,7 @@ function scanAdditions(
   sprintId: number,
   startMs: number,
   sprintFieldIds: ReadonlySet<string>,
+  startDate?: string,
 ): { added: string | undefined; undated: boolean } {
   const id = String(sprintId);
   let added: string | undefined;
@@ -298,7 +314,8 @@ function scanAdditions(
   for (const history of histories) {
     const at = history.created;
     const ms = sprintTime(at);
-    if (ms <= latestMs) continue;
+    if (ms < latestMs) continue;
+    if (ms === latestMs && compareSubMillis(at, added ?? startDate) <= 0) continue;
     for (const item of history.items) {
       // Another custom field can also be named Sprint. Prefer the catalog
       // identity when both the catalog and this change supply one.
@@ -457,7 +474,13 @@ async function readScopeChanges(
   const addedAt = new Map<string, string>();
   let undatedGain = false;
   for (const [key, histories] of historiesByKey) {
-    const gain = scanAdditions(histories, sprint.id, startMs, sprintFieldIds);
+    const gain = scanAdditions(
+      histories,
+      sprint.id,
+      startMs,
+      sprintFieldIds,
+      sprint.startDate,
+    );
     if (gain.undated) undatedGain = true;
     if (gain.added !== undefined) addedAt.set(key, gain.added);
   }
@@ -465,7 +488,9 @@ async function readScopeChanges(
     .map(([key, at]) => ({ key, addedAt: at }))
     .sort(
       (a, b) =>
-        Date.parse(a.addedAt) - Date.parse(b.addedAt) || a.key.localeCompare(b.key),
+        sprintTime(a.addedAt) - sprintTime(b.addedAt) ||
+        compareSubMillis(a.addedAt, b.addedAt) ||
+        a.key.localeCompare(b.key),
     );
   const notes: string[] = [];
   if (unmatched) {

@@ -411,6 +411,89 @@ test('[CC-1578] anonymous histories on an earlier page cannot prove commitment',
   }
 });
 
+test('[CC-1578] order additions within the start millisecond', async () => {
+  const startDate = '2026-10-01T10:00:00.123400+0100';
+  const join = (created: string) => ({
+    created,
+    items: [{ field: 'Sprint', from: '41', to: '41, 42' }],
+  });
+  const earlier = '2026-10-01T09:00:00.123401Z';
+  const latest = '2026-10-01T07:00:00.123900-02:00';
+  const changelog = {
+    issueChangeLogs: [
+      { issueId: '10001', changeHistories: [join('2026-10-01T09:00:00.1234Z')] },
+      { issueId: '10002', changeHistories: [join('2026-10-01T09:00:00.123399Z')] },
+      {
+        issueId: '10003',
+        changeHistories: [
+          join('2026-10-01T09:00:00.12341Z'),
+          join(latest),
+          join('2026-10-01T09:00:00.123800Z'),
+        ],
+      },
+      { issueId: '10004', changeHistories: [join(earlier)] },
+    ],
+  };
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ROUTE, jiraOk({ ...SPRINT, startDate }))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+    .on(FIELDS_ROUTE, jiraOk(FIELDS))
+    .on(CHANGELOG_ROUTE, jiraOk(changelog));
+  const data = dataOf(
+    await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+  );
+  assert.deepEqual(data.scopeChanges.added, [
+    { key: 'SAN-4', addedAt: earlier },
+    { key: 'SAN-3', addedAt: latest },
+  ]);
+  assert.equal(data.rows[2]?.addedAt, latest);
+  assert.deepEqual(data.committed, { issues: 2, estimate: 8 });
+  assert.equal(data.partial, false);
+});
+
+test('[CC-1578] leading zeroes in long fractions preserve ties and returns', async () => {
+  const change = (created: string, joining = true) => ({
+    created,
+    items: [{ field: 'Sprint', from: joining ? '' : '42', to: joining ? '42' : '' }],
+  });
+  const earlier = '2026-10-01T09:00:00.0100000001Z';
+  const latest = '2026-10-01T07:00:00.011-02:00';
+  const issueChangeLogs = [
+    { issueId: '10001', changeHistories: [change('2026-10-01T09:00:00.0100000000Z')] },
+    { issueId: '10002', changeHistories: [change('2026-10-01T09:00:00.0099999999Z')] },
+    {
+      issueId: '10003',
+      changeHistories: [
+        change(latest),
+        change('2026-10-01T09:00:00.0100000003Z', false),
+        change('2026-10-01T09:00:00.0100000002Z'),
+      ],
+    },
+    { issueId: '10004', changeHistories: [change(earlier)] },
+  ];
+  for (const startDate of [
+    '2026-10-01T10:00:00.010+0100',
+    '2026-10-01T10:00:00.0100000000+0100',
+  ]) {
+    const fake = createFakeJiraRequest()
+      .on(SPRINT_ROUTE, jiraOk({ ...SPRINT, startDate }))
+      .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+      .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+      .on(FIELDS_ROUTE, jiraOk(FIELDS))
+      .on(CHANGELOG_ROUTE, jiraOk({ issueChangeLogs }));
+    const data = dataOf(
+      await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+    );
+    assert.deepEqual(data.scopeChanges.added, [
+      { key: 'SAN-4', addedAt: earlier },
+      { key: 'SAN-3', addedAt: latest },
+    ]);
+    assert.deepEqual(data.committed, { issues: 2, estimate: 8 });
+    assert.equal(data.partial, false);
+  }
+});
+
 test('[CC-1578] undated sprint gains cannot prove commitment', async () => {
   const joined = { field: 'Sprint', from: '41', to: '41, 42' };
   const undated = [
@@ -419,6 +502,7 @@ test('[CC-1578] undated sprint gains cannot prove commitment', async () => {
     { created: '0', items: [joined] },
     { created: '2026-09-31T12:00:00.000+0000', items: [joined] },
     { created: '2026-10-01T25:00:00Z', items: [joined] },
+    { created: '2026-10-01T24:00:00.000001Z', items: [joined] },
     { created: '2026-10-01T09:00:01', items: [joined] },
   ];
   for (const history of undated) {

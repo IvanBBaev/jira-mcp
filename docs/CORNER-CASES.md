@@ -3751,7 +3751,11 @@ Prompts (D125):
 - **CC-1578** — "added after start" is the LAST Sprint-field change after
   `startDate` whose `to` ids hold the sprint and whose `from` ids do not; a
   change before the start, an undated history, another field, or staying in
-  the sprint while another is added never counts. A gain of this sprint
+  the sprint while another is added never counts. When two instants share
+  a millisecond, compare all remaining fractional digits for the start
+  boundary, the latest return and the order of the additions. Equal
+  instants with different offsets or trailing zeroes tie, including long
+  fractions with leading zeroes (`.0100000000Z` equals `.010Z`). A gain of this sprint
   without a usable timestamp makes the scope partial and suppresses
   `committed`. A nonempty changelog block with no issue id also makes the
   scope partial, even on an earlier page. A block without an id and with
