@@ -350,7 +350,8 @@ async function readScopeChanges(
   issues: readonly AgileIssue[],
 ): Promise<{ scope: ScopeChanges; addedAt: ReadonlyMap<string, string> }> {
   const startMs = sprint.startDate === undefined ? NaN : Date.parse(sprint.startDate);
-  if (!Number.isFinite(startMs)) {
+  // createSprint can set a planned startDate without starting the sprint.
+  if (sprint.state?.toLowerCase() === 'future' || !Number.isFinite(startMs)) {
     return {
       scope: {
         checked: false,
