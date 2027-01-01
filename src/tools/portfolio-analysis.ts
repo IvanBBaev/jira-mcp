@@ -571,7 +571,6 @@ function similarPairs(
     termsOf((issues[index] as PortfolioIssue).summary);
   const postings = new Map<string, number[]>();
   tokens.forEach((list, index) => {
-    if (list.length < MIN_TOKENS) return;
     for (const token of list) {
       const posting = postings.get(token) ?? [];
       posting.push(index);
@@ -586,8 +585,11 @@ function similarPairs(
 
   const seen = new Set<string>();
   const pairs: ScoredPair[] = [];
-  for (const posting of postings.values()) {
-    if (posting.length < 2 || posting.length > commonLimit) continue;
+  for (const hits of postings.values()) {
+    // Short summaries contribute to term frequency across the sweep, but
+    // they cannot be either side of a pair.
+    if (hits.length < 2 || hits.length > commonLimit) continue;
+    const posting = hits.filter((index) => (tokens[index]?.length ?? 0) >= MIN_TOKENS);
     for (let i = 0; i < posting.length; i += 1) {
       for (let j = i + 1; j < posting.length; j += 1) {
         const left = posting[i] as number;

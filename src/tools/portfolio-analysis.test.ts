@@ -552,6 +552,25 @@ test('[CC-1436] row order and repeated rows do not change the result', () => {
   );
 });
 
+test('[CC-1436] short summaries affect term frequency but never pair', () => {
+  const sweep = (copies: number) => [
+    row('A-1', { summary: 'alpha beta' }),
+    row('B-1', { summary: 'alpha beta' }),
+    ...Array.from({ length: 18 }, (_, i) =>
+      row(`C-${String(i + 1)}`, {
+        summary: i < copies ? 'alpha' : i < copies * 2 ? 'beta' : 'other',
+      }),
+    ),
+  ];
+  // Five of twenty is still evidence. Six of twenty is too common.
+  const boundary = analysePortfolio(sweep(3));
+  assert.deepEqual(
+    boundary.duplicates.map(({ a, b }) => [a.key, b.key]),
+    [['A-1', 'B-1']],
+  );
+  assert.deepEqual(analysePortfolio(sweep(4)).duplicates, []);
+});
+
 test('[CC-1436] pair findings are capped and the cap is reported', () => {
   // 15 × 15 identical cross-project summaries are 225 duplicate pairs.
   const rows: SearchIssue[] = [];

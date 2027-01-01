@@ -3201,8 +3201,9 @@ Prompts (D125):
   spelling in key order.
 - **CC-1436** — each pair list stops at `MAX_PAIR_FINDINGS` and says so with
   `findingsCapped`; a term on more than a quarter of a sweep of 20 or more
-  issues is ignored for pairing. Row order and repeated rows do not change the
-  result.
+  issues is ignored for pairing. A short summary contributes to that frequency
+  even though it cannot form a pair. Row order and repeated rows do not change
+  the result.
 - **CC-1437** — tenant text cannot break the report: a summary with quotes,
   brackets, pipes, backticks or newlines stays inside its Mermaid label or table
   cell, and the code fences stay balanced.
