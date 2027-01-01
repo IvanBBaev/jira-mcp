@@ -3744,7 +3744,9 @@ Prompts (D125):
 - **CC-1578** — "added after start" is the LAST Sprint-field change after
   `startDate` whose `to` ids hold the sprint and whose `from` ids do not; a
   change before the start, an undated history, another field, or staying in
-  the sprint while another is added never counts.
+  the sprint while another is added never counts. A gain of this sprint
+  without a usable timestamp makes the scope partial and suppresses
+  `committed`. Dated additions remain visible.
 - **CC-1579** — the tool is a read in `agile` and is not on the Data Center
   allowlist.
 

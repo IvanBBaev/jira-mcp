@@ -365,12 +365,56 @@ test('unmatched sprint history cannot add an issue or prove commitment', async (
   assert.equal(data.issues.total, 4);
 });
 
+test('[CC-1578] undated sprint gains cannot prove commitment', async () => {
+  const joined = { field: 'Sprint', from: '41', to: '41, 42' };
+  const undated = [
+    { items: [joined] },
+    { created: 'unreadable timestamp', items: [joined] },
+    { created: '0', items: [joined] },
+    { created: '2026-09-31T12:00:00.000+0000', items: [joined] },
+    { created: '2026-10-01T25:00:00Z', items: [joined] },
+    { created: '2026-10-01T09:00:01', items: [joined] },
+  ];
+  for (const history of undated) {
+    const issueChangeLogs = [
+      ...CHANGELOG.issueChangeLogs,
+      { issueId: '10001', changeHistories: [history] },
+    ];
+    const fake = createFakeJiraRequest()
+      .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+      .on(SPRINT_ROUTE, jiraOk(SPRINT))
+      .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+      .on(FIELDS_ROUTE, jiraOk(FIELDS))
+      .on(CHANGELOG_ROUTE, jiraOk({ issueChangeLogs }));
+    const data = dataOf(
+      await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+    );
+    assert.deepEqual(data.scopeChanges.added, [
+      { key: 'SAN-2', addedAt: '2026-10-03T12:00:00.000+0000' },
+    ]);
+    assert.equal(data.partial, true);
+    assert.equal(data.scopeChanges.partial, true);
+    assert.match(data.scopeChanges.note ?? '', /INCOMPLETE: .*timestamp/);
+    assert.equal(data.committed, undefined);
+  }
+});
+
+test('[CC-1578] a valid offset can put an earlier calendar day after start', () => {
+  const joined = { field: 'Sprint', from: '41', to: '41, 42' };
+  const created = '2026-09-30T23:30:00.000-10:00';
+  const rows = [{ created, items: [joined] }];
+  assert.equal(addedAfterStart(rows, 42, Date.parse(START), new Set<string>()), created);
+});
+
 test('a different field named Sprint cannot reduce the committed estimate', async () => {
   const created = '2026-10-04T10:00:00.000Z';
   const item = { field: 'Sprint', fieldId: 'customfield_90000', from: '', to: '42' };
   const extra = {
     issueId: '10001',
-    changeHistories: [{ created, items: [item] }],
+    changeHistories: [
+      { created, items: [item] },
+      { items: [item, { field: 'Sprint', from: '42', to: '42, 43' }] },
+    ],
   };
   const fake = createFakeJiraRequest()
     .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))

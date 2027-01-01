@@ -257,6 +257,20 @@ interface HistoryLike {
   readonly items: readonly Readonly<Record<string, unknown>>[];
 }
 
+const HISTORY_TIMESTAMP =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/** Require an instant independent of the host zone. Jira also sends compact offsets. */
+function historyTime(value: string | undefined): number {
+  if (value === undefined || !HISTORY_TIMESTAMP.test(value)) return NaN;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return NaN;
+  // Date.parse rolls September 31 into October. Compare the local calendar
+  // day separately, since applying a valid offset can also cross midnight.
+  const day = value.slice(0, 10);
+  return new Date(day).toISOString().startsWith(day) ? ms : NaN;
+}
+
 /**
  * When the issue joined `sprintId` after `startMs`, if it did: the LAST such
  * change, so an issue that left and came back reports its return.
@@ -267,14 +281,24 @@ export function addedAfterStart(
   startMs: number,
   sprintFieldIds: ReadonlySet<string>,
 ): string | undefined {
+  return scanAdditions(histories, sprintId, startMs, sprintFieldIds).added;
+}
+
+/** An undated gain proves neither an addition after start nor a commitment. */
+function scanAdditions(
+  histories: readonly HistoryLike[],
+  sprintId: number,
+  startMs: number,
+  sprintFieldIds: ReadonlySet<string>,
+): { added: string | undefined; undated: boolean } {
   const id = String(sprintId);
   let added: string | undefined;
+  let undated = false;
   let latestMs = startMs;
   for (const history of histories) {
     const at = history.created;
-    if (at === undefined) continue;
-    const ms = Date.parse(at);
-    if (!Number.isFinite(ms) || ms <= latestMs) continue;
+    const ms = historyTime(at);
+    if (ms <= latestMs) continue;
     for (const item of history.items) {
       // Another custom field can also be named Sprint. Prefer the catalog
       // identity when both the catalog and this change supply one.
@@ -288,12 +312,16 @@ export function addedAfterStart(
         sprintIdsOf(item['to']).includes(id) &&
         !sprintIdsOf(item['from']).includes(id)
       ) {
-        added = at;
-        latestMs = ms;
+        if (Number.isFinite(ms)) {
+          added = at;
+          latestMs = ms;
+        } else {
+          undated = true;
+        }
       }
     }
   }
-  return added;
+  return { added, undated };
 }
 
 // ---------------------------------------------------------------------------
@@ -421,9 +449,11 @@ async function readScopeChanges(
   }
 
   const addedAt = new Map<string, string>();
+  let undatedGain = false;
   for (const [key, histories] of historiesByKey) {
-    const at = addedAfterStart(histories, sprint.id, startMs, sprintFieldIds);
-    if (at !== undefined) addedAt.set(key, at);
+    const gain = scanAdditions(histories, sprint.id, startMs, sprintFieldIds);
+    if (gain.undated) undatedGain = true;
+    if (gain.added !== undefined) addedAt.set(key, gain.added);
   }
   const added = [...addedAt]
     .map(([key, at]) => ({ key, addedAt: at }))
@@ -434,6 +464,9 @@ async function readScopeChanges(
   const notes: string[] = [];
   if (unmatched) {
     notes.push('INCOMPLETE: some histories could not be matched to sprint issues.');
+  }
+  if (undatedGain) {
+    notes.push('INCOMPLETE: some sprint additions had no usable timestamp.');
   }
   if (repeatedToken) {
     notes.push(
