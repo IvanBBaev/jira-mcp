@@ -166,15 +166,23 @@ export function startedInstant(
   }
 
   if (suffix === undefined) {
-    // `asUtc` is off from the real instant by the zone's own offset, so the
-    // offset read there can come from the wrong side of a DST change that falls
-    // in between — Sydney's 17:00 on the eve of the switch probed +1100 and
-    // logged the work an hour early. A second reading at the corrected instant
-    // lands on the right side; a wall time inside a spring-forward gap keeps
-    // the pre-change offset, i.e. moves forward by the gap (CC-520).
-    const provisional = utcOffsetMinutesForZone(timeZone, asUtc);
-    const offsetMinutes = utcOffsetMinutesForZone(timeZone, asUtc - provisional * 60_000);
-    return { epochMs: asUtc - offsetMinutes * 60_000, offsetMinutes };
+    // Sample both sides of any nearby clock change. The offset at asUtc
+    // alone favours different occurrences east and west of UTC (CC-520).
+    const day = 86_400_000;
+    const before = utcOffsetMinutesForZone(timeZone, asUtc - day);
+    const after = utcOffsetMinutesForZone(timeZone, asUtc + day);
+    const laterOffset = Math.min(before, after);
+    const later = asUtc - laterOffset * 60_000;
+    // Prefer the later instant when both match (fold) or neither matches
+    // (gap, where the pre-change offset shifts the instant forward).
+    if (before !== after && utcOffsetMinutesForZone(timeZone, later) !== laterOffset) {
+      const earlierOffset = Math.max(before, after);
+      const earlier = asUtc - earlierOffset * 60_000;
+      if (utcOffsetMinutesForZone(timeZone, earlier) === earlierOffset) {
+        return { epochMs: earlier, offsetMinutes: earlierOffset };
+      }
+    }
+    return { epochMs: later, offsetMinutes: laterOffset };
   }
 
   // `+0530` and `+05:30` both mean the same thing; only one of them is ISO.

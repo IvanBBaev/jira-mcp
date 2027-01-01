@@ -1623,8 +1623,14 @@ test('CC-520: an offsetless started near a DST change takes the offset of its ow
     ['America/New_York', '2026-03-08T04:00:00', -240, '2026-03-08T08:00:00.000Z'],
     // Inside the spring-forward gap: moved forward by the gap.
     ['Europe/Sofia', '2026-03-29T03:30:00', 120, '2026-03-29T01:30:00.000Z'],
+    ['America/New_York', '2026-03-08T02:30:00', -300, '2026-03-08T07:30:00.000Z'],
     // A repeated fall-back wall time: the later (standard-time) occurrence.
     ['Europe/Sofia', '2026-10-25T03:30:00', 120, '2026-10-25T01:30:00.000Z'],
+    ['America/New_York', '2026-11-01T01:30:00', -300, '2026-11-01T06:30:00.000Z'],
+    // An explicit offset still selects the earlier occurrence.
+    ['America/New_York', '2026-11-01T01:30:00-04:00', -240, '2026-11-01T05:30:00.000Z'],
+    // Before the fold only the earlier offset gives the requested wall time.
+    ['America/New_York', '2026-11-01T00:30:00', -240, '2026-11-01T04:30:00.000Z'],
   ];
   for (const [zone, started, offsetMinutes, iso] of cases) {
     assert.deepEqual(
