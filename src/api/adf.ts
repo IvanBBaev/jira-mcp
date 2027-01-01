@@ -92,6 +92,14 @@ function attrString(node: AdfNode, key: string): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+/** A blank label must not hide a usable fallback. Preserve nonblank text verbatim. */
+function firstLabel(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim() !== '') return value;
+  }
+  return undefined;
+}
+
 /** Collapse a flattened subtree to a single line — used for table cells. */
 function collapse(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -338,9 +346,9 @@ function escapeBlockStart(line: string): string {
  * `jira_search_users`.
  */
 export function renderMention(node: AdfNode): string {
-  const name = attrString(node, 'text') ?? attrString(node, 'displayName');
+  const name = firstLabel(node.attrs?.text, node.attrs?.displayName);
   if (name !== undefined) return name.startsWith('@') ? name : `@${name}`;
-  const id = attrString(node, 'id') ?? attrString(node, 'accountId');
+  const id = firstLabel(node.attrs?.id, node.attrs?.accountId);
   return id === undefined ? '' : `@${id}`;
 }
 
@@ -366,16 +374,9 @@ function renderDate(node: AdfNode): string {
  * throwing.
  */
 function renderCard(node: AdfNode): string {
-  const title = attrString(node, 'title');
-  if (title !== undefined) return title;
-  const data = node.attrs?.data;
-  if (isRecord(data)) {
-    const name = data.name;
-    if (typeof name === 'string' && name.length > 0) return name;
-    const dataUrl = data.url;
-    if (typeof dataUrl === 'string' && dataUrl.length > 0) return dataUrl;
-  }
-  return attrString(node, 'url') ?? '';
+  const raw = node.attrs?.data;
+  const data = isRecord(raw) ? raw : undefined;
+  return firstLabel(node.attrs?.title, data?.name, data?.url, node.attrs?.url) ?? '';
 }
 
 /**
@@ -387,16 +388,11 @@ function renderCard(node: AdfNode): string {
  */
 function renderMedia(node: AdfNode, markdown = false): string {
   const file = node.attrs?.file;
-  const fromFile =
-    isRecord(file) && typeof file.name === 'string' ? file.name : undefined;
-  const name = attrString(node, 'alt') ?? attrString(node, '__fileName') ?? fromFile;
-  const id = attrString(node, 'id');
-  const label =
-    name !== undefined && name.length > 0
-      ? `media: ${collapse(name)}`
-      : id === undefined
-        ? 'media'
-        : `media: id=${id}`;
+  const fromFile = isRecord(file) ? file.name : undefined;
+  const name = firstLabel(node.attrs?.alt, node.attrs?.__fileName, fromFile);
+  const id = firstLabel(node.attrs?.id);
+  const fallback = id === undefined ? 'media' : `media: id=${id}`;
+  const label = name === undefined ? fallback : `media: ${collapse(name)}`;
   // CC-147: on the markdown path the brackets are escaped too — `[media: x]`
   // directly followed by a text node starting `(javascript:…)` is a link.
   return markdown ? `\\[${escapeMarkdown(label)}\\]` : `[${label}]`;
@@ -697,10 +693,7 @@ function flatten(value: unknown, state: FlattenState): string {
     case 'mention':
       return literal(renderMention(node), state);
     case 'emoji':
-      return literal(
-        attrString(node, 'shortName') ?? attrString(node, 'text') ?? '',
-        state,
-      );
+      return literal(firstLabel(node.attrs?.shortName, node.attrs?.text) ?? '', state);
     case 'status':
       return literal(attrString(node, 'text') ?? '', state);
     case 'date':

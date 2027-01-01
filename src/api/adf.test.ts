@@ -109,6 +109,59 @@ test('delta: emoji renders its shortName (the donor dropped it)', () => {
   assert.equal(adfToText({ type: 'emoji' }), '');
 });
 
+test('CC-07 blank labels do not hide readable mention and emoji fallbacks', () => {
+  const source = doc(
+    para2(
+      { type: 'mention', attrs: { text: ' \t', displayName: 'Ada' } },
+      { type: 'text', text: ' and ' },
+      { type: 'mention', attrs: { id: ' ', accountId: 'user-2', text: '\u00a0' } },
+      { type: 'text', text: ' ' },
+      { type: 'emoji', attrs: { shortName: '\n', text: '🎉' } },
+      { type: 'mention', attrs: { displayName: ' ', id: ' ' } },
+    ),
+  );
+  for (const render of [adfToText, adfToMarkdown]) {
+    assert.equal(render(source), '@Ada and @user-2 🎉');
+  }
+});
+
+test('blank smart card labels fall through without trimming a resolved title', () => {
+  const url = 'https://x.test/issue';
+  const card = (attrs: Record<string, unknown>): AdfNode => ({
+    type: 'inlineCard',
+    attrs: { title: ' \t', url, ...attrs },
+  });
+  const resolved = doc(
+    para2({ type: 'text', text: 'Read' }, card({ data: { name: ' the *guide* ' } }), {
+      type: 'text',
+      text: 'today',
+    }),
+  );
+  assert.equal(adfToText(resolved), 'Read the *guide* today');
+  assert.equal(adfToMarkdown(resolved), 'Read the \\*guide\\* today');
+  for (const render of [adfToText, adfToMarkdown]) {
+    assert.equal(
+      render(card({ data: { name: ' ', url: 'https://x.test/resolved' } })),
+      'https://x.test/resolved',
+    );
+    assert.equal(render(card({ data: { name: '\n', url: '\u00a0' } })), url);
+  }
+});
+
+test('blank media labels retain the filename or id without exposing the URL', () => {
+  const media = (attrs: Record<string, unknown>): AdfNode => ({
+    type: 'mediaInline',
+    attrs: { alt: ' ', id: 'abc-123', url: 'https://x.invalid/file', ...attrs },
+  });
+  const legacy = media({ __fileName: 'notes.txt' });
+  const nested = media({ __fileName: '\t', file: { name: 'slides.pdf' } });
+  const byId = media({ file: { name: '\u00a0' } });
+  assert.equal(adfToText(legacy), '[media: notes.txt]');
+  assert.equal(adfToText(nested), '[media: slides.pdf]');
+  assert.equal(adfToText(byId), '[media: id=abc-123]');
+  assert.equal(adfToMarkdown(byId), '\\[media: id=abc-123\\]');
+});
+
 test('delta: status renders its text (the donor dropped it)', () => {
   assert.equal(
     adfToText({ type: 'status', attrs: { text: 'In Progress', color: 'blue' } }),
