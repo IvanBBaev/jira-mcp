@@ -3523,6 +3523,58 @@ test('[CC-1549] getChangelogsBulk sends one POST and shapes histories like listC
   assert.equal(result.hasMore, true);
 });
 
+test('[CC-1549] bulk histories keep exact decimal ids and echoed issue keys', async () => {
+  const large = '9007199254740993';
+  const safe = Number.MAX_SAFE_INTEGER;
+  const fake = createFakeJiraRequest().enqueue(
+    jiraOk({
+      issueChangeLogs: [
+        { issueId: safe, changeHistories: [] },
+        { issueId: large, changeHistories: [HISTORY] },
+        { issueId: KEY, changeHistories: [HISTORY] },
+      ],
+    }),
+  );
+  const result = await getChangelogsBulk({
+    jira: fake.fn,
+    issues: [String(safe), large, KEY],
+  });
+  assert.deepEqual(
+    result.issues.map(({ issueId, histories }) => [issueId, histories.length]),
+    [
+      [String(safe), 0],
+      [large, 1],
+      [KEY, 1],
+    ],
+  );
+});
+
+test('[CC-1549] a malformed id cannot label a bulk history or leave a partial page', async () => {
+  for (const issueId of [
+    '',
+    ' ',
+    'OTHER-7',
+    '1e4',
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
+    const fake = createFakeJiraRequest().enqueue(
+      jiraOk({
+        issueChangeLogs: [
+          { issueId: '10001', changeHistories: [] },
+          { issueId, changeHistories: [HISTORY] },
+        ],
+      }),
+    );
+    await assert.rejects(
+      getChangelogsBulk({ jira: fake.fn, issues: [KEY, '10002'] }),
+      isJiraErrorOfKind('unexpected_shape'),
+    );
+    assert.equal(fake.calls.length, 1);
+  }
+});
+
 test('a malformed bulk page cannot be mistaken for an empty history', async () => {
   for (const body of [
     {},

@@ -44,6 +44,22 @@ export async function listChangelog(
   return { ...page.meta, histories: page.items };
 }
 
+// Keep decimal strings exact. Sprint history can also echo a requested
+// issue key, which the summary joins against the same set of references.
+function bulkIssueId(value: unknown, requested: ReadonlySet<string>): string {
+  if (typeof value === 'string') {
+    if (/^\d+$/.test(value)) return value;
+    if (requested.has(value) && /^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(value)) return value;
+  }
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+    return String(value);
+  }
+  throw responseShapeError(
+    'bulk changelog',
+    '"issueId" is not an exact id or a requested key',
+  );
+}
+
 /**
  * One page of the change history of up to {@link MAX_BULK_CHANGELOG_ISSUES}
  * issues — `POST /rest/api/3/changelog/bulkfetch` (D150). Histories come back
@@ -106,16 +122,12 @@ export async function getChangelogsBulk(
   if (!isUnknownArray(blocks)) {
     throw responseShapeError('bulk changelog', '"issueChangeLogs" is not an array');
   }
+  const refs = new Set(requested);
   for (const block of blocks) {
     const record = asRecord(block);
     if (record === undefined) continue;
-    const issueId =
-      typeof record.issueId === 'string'
-        ? record.issueId
-        : typeof record.issueId === 'number'
-          ? String(record.issueId)
-          : undefined;
-    if (issueId === undefined) continue;
+    if (record.issueId === undefined || record.issueId === null) continue;
+    const issueId = bulkIssueId(record.issueId, refs);
     if (!isUnknownArray(record.changeHistories)) {
       throw responseShapeError('bulk changelog', '"changeHistories" is not an array');
     }

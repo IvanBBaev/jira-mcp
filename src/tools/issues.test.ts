@@ -1150,6 +1150,22 @@ test('[CC-1552] jira_get_changelogs_bulk reads one page and brands it untrusted'
   assert.equal(parse({ issues: [KEY], maxResults: 0 }), false);
 });
 
+test('[CC-1552] a rounded issue id cannot be returned as a successful history', async () => {
+  const id = '9007199254740993';
+  const fake = createFakeJiraRequest().on(
+    'POST /rest/api/3/changelog/bulkfetch',
+    jiraOk({
+      issueChangeLogs: [{ issueId: Number(id), changeHistories: [] }],
+      nextPageToken: 'next-1',
+    }),
+  );
+  const result = await getChangelogsBulkTool.handler({ issues: [id] }, ctxOf(fake));
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.kind, 'unexpected_shape');
+  assert.equal(result.data, undefined);
+  assert.equal(fake.calls.length, 1);
+});
+
 test('[CC-5057] jira_get_changelogs_bulk clamps maxResults above 1000 and says so', async () => {
   const fake = createFakeJiraRequest().on(
     'POST /rest/api/3/changelog/bulkfetch',
