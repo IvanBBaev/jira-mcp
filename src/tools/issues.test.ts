@@ -1104,6 +1104,7 @@ test('[CC-1552] jira_get_changelogs_bulk reads one page and brands it untrusted'
     'POST /rest/api/3/changelog/bulkfetch',
     jiraOk({
       issueChangeLogs: [
+        { issueId: null, changeHistories: [{ id: 'unassigned', items: [] }] },
         {
           issueId: '10001',
           changeHistories: [
@@ -1132,6 +1133,8 @@ test('[CC-1552] jira_get_changelogs_bulk reads one page and brands it untrusted'
     fieldIds: ['summary'],
   });
   assert.equal(result.data?.issues[0]?.issueId, '10001');
+  assert.equal(result.data?.issues.length, 1);
+  assert.doesNotMatch(JSON.stringify(result), /unassigned|onUnmatchedHistory/);
   assert.equal(result.data?.nextPageToken, 'next-1');
   assert.equal(result.data?.hasMore, true);
   // Changelog values are Jira free text (D15).

@@ -365,6 +365,52 @@ test('unmatched sprint history cannot add an issue or prove commitment', async (
   assert.equal(data.issues.total, 4);
 });
 
+test('[CC-1578] anonymous histories on an earlier page cannot prove commitment', async () => {
+  const addedAt = '2026-10-04T10:00:00.000Z';
+  const joined = {
+    created: addedAt,
+    items: [{ field: 'Sprint', from: '41', to: '41, 42' }],
+  };
+  const last = {
+    issueChangeLogs: [
+      ...CHANGELOG.issueChangeLogs,
+      { issueId: 'SAN-4', changeHistories: [joined] },
+    ],
+  };
+  for (const block of [
+    { changeHistories: [joined] },
+    { issueId: null, changeHistories: [joined] },
+    { changeHistories: [] },
+  ]) {
+    const first = { issueChangeLogs: [block], nextPageToken: 'next' };
+    const fake = createFakeJiraRequest()
+      .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+      .on(SPRINT_ROUTE, jiraOk(SPRINT))
+      .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+      .on(FIELDS_ROUTE, jiraOk(FIELDS))
+      .on(CHANGELOG_ROUTE, jiraOk(first), 1)
+      .on(CHANGELOG_ROUTE, jiraOk(last));
+    const data = dataOf(
+      await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+    );
+    assert.equal(data.issues.total, 4);
+    assert.deepEqual(data.scopeChanges.added, [
+      { key: 'SAN-2', addedAt: '2026-10-03T12:00:00.000+0000' },
+      { key: 'SAN-4', addedAt },
+    ]);
+    if (block.changeHistories.length === 0) {
+      assert.equal(data.partial, false);
+      assert.equal(data.scopeChanges.partial, undefined);
+      assert.deepEqual(data.committed, { issues: 2, estimate: 5.1 });
+    } else {
+      assert.equal(data.partial, true);
+      assert.equal(data.scopeChanges.partial, true);
+      assert.match(data.scopeChanges.note ?? '', /INCOMPLETE: .*could not be matched/);
+      assert.equal(data.committed, undefined);
+    }
+  }
+});
+
 test('[CC-1578] undated sprint gains cannot prove commitment', async () => {
   const joined = { field: 'Sprint', from: '41', to: '41, 42' };
   const undated = [

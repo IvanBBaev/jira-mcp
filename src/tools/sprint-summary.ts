@@ -424,6 +424,9 @@ async function readScopeChanges(
       ...(sprintFieldIds.size === 0 ? {} : { fieldIds: [...sprintFieldIds] }),
       maxResults: ctx.api.limits.maxBulkChangelogResults,
       ...(token === undefined ? {} : { nextPageToken: token }),
+      onUnmatchedHistory: () => {
+        unmatched = true;
+      },
     });
     pages += 1;
     for (const block of page.issues) {

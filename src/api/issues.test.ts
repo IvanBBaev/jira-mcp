@@ -3487,11 +3487,15 @@ test('[CC-1549] getChangelogsBulk sends one POST and shapes histories like listC
     }),
   );
 
+  let unmatched = 0;
   const result = await getChangelogsBulk({
     jira: fake.fn,
     issues: [KEY, ` ${KEY} `, '10002'],
     fieldIds: ['status', ' '],
     maxResults: 50,
+    onUnmatchedHistory: () => {
+      unmatched += 1;
+    },
   });
 
   const request = fake.lastRequest();
@@ -3511,7 +3515,9 @@ test('[CC-1549] getChangelogsBulk sends one POST and shapes histories like listC
     ).fn,
     issue: KEY,
   });
-  // A numeric issue id is restated as a string; a block without one is dropped.
+  // The missing reference is reported internally, never added to the page.
+  assert.equal(unmatched, 1);
+  assert.equal('onUnmatchedHistory' in result, false);
   assert.deepEqual(result.issues, [
     { issueId: '10001', histories: single.histories },
     { issueId: '10002', histories: [] },

@@ -338,8 +338,10 @@ Every non-system field is `customfield_10xxx` and instance-specific. Consequence
 - Bulk changelog read (D150): `POST /changelog/bulkfetch` with
   `{issueIdsOrKeys, fieldIds?, maxResults?, nextPageToken?}` returns
   `{issueChangeLogs: [{issueId, changeHistories}], nextPageToken?}` — histories
-  of up to 1000 issues, grouped by numeric id (never key), one cursor for the
-  batch. The caps and the shape are from memory, unverified; claim C62 checks
+  of up to 1000 issues, grouped by numeric id, one cursor for the batch.
+  The reader tolerates an echoed requested key and omits groups without an id.
+  If such a group carries histories, the sprint summary reports incomplete scope.
+  The caps and the shape are from memory, unverified; claim C62 checks
   the id keying and `hasMore`. Cloud only. A pure read, so the request is
   `safe: true` (D527).
 - The catalogue reads (`/field`, `/issueLinkType`, `/statuses/search`, `/status`

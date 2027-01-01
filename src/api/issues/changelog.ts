@@ -126,7 +126,14 @@ export async function getChangelogsBulk(
   for (const block of blocks) {
     const record = asRecord(block);
     if (record === undefined) continue;
-    if (record.issueId === undefined || record.issueId === null) continue;
+    if (record.issueId === undefined || record.issueId === null) {
+      // The public page omits anonymous blocks. A summary still needs to
+      // distinguish discarded evidence from a genuinely empty history.
+      if (isUnknownArray(record.changeHistories) && record.changeHistories.length > 0) {
+        options.onUnmatchedHistory?.();
+      }
+      continue;
+    }
     const issueId = bulkIssueId(record.issueId, refs);
     if (!isUnknownArray(record.changeHistories)) {
       throw responseShapeError('bulk changelog', '"changeHistories" is not an array');

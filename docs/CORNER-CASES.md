@@ -3617,8 +3617,9 @@ Prompts (D125):
 - **CC-1549** — `jira_get_changelogs_bulk` sends one
   `POST /changelog/bulkfetch` with the trimmed, de-duplicated refs and
   `fieldIds`; every history is shaped exactly as `listChangelog` shapes it
-  (no email). A numeric `issueId` is restated as a string; a block without
-  an id is dropped.
+  (no email). A numeric `issueId` is restated as an exact decimal string.
+  A requested key echoed as `issueId` stays a key. The public page omits
+  blocks with a missing or null id.
 - **CC-1550** — zero refs, more than 1000 distinct refs, a blank ref, or a
   `maxResults` outside 1–1000 (or not whole) is a `validation` error with
   nothing sent; duplicates collapse before the cap.
@@ -3748,7 +3749,10 @@ Prompts (D125):
   change before the start, an undated history, another field, or staying in
   the sprint while another is added never counts. A gain of this sprint
   without a usable timestamp makes the scope partial and suppresses
-  `committed`. Dated additions remain visible.
+  `committed`. A nonempty changelog block with no issue id also makes the
+  scope partial, even on an earlier page. A block without an id and with
+  an empty history does not.
+  Dated additions matched by numeric id or requested key remain visible.
 - **CC-1579** — the tool is a read in `agile` and is not on the Data Center
   allowlist.
 

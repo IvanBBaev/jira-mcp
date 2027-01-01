@@ -348,13 +348,15 @@ export interface GetChangelogsBulkBase extends IssueRequestBase {
   readonly maxResults?: number | undefined;
   /** Cursor from the previous page; send it with the SAME issues and fieldIds. */
   readonly nextPageToken?: string | undefined;
+  /** Notify a summariser when a nonempty history block has no issue reference. */
+  readonly onUnmatchedHistory?: () => void;
 }
 
 export type GetChangelogsBulkOptions = GetChangelogsBulkBase & BudgetGuard;
 
 /** One issue's slice of a bulk changelog page. */
 export interface IssueChangelogPage {
-  /** Jira keys this block by numeric id only — never by key (D150). */
+  /** Exact numeric id, or the requested key when Jira echoes it (D150). */
   readonly issueId: string;
   /** Oldest first within the issue, as Jira sent them. */
   readonly histories: readonly ChangelogEntry[];
