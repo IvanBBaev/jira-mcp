@@ -247,15 +247,18 @@ interface Sweep {
   readonly boards?: PortfolioBoards;
 }
 
-function stopNote(stopReason: string, maxIssues: number): string | undefined {
+function stopNote(stopReason: string, issuesRead: number): string | undefined {
+  const unit = issuesRead === 1 ? 'issue' : 'issues';
+  const count = `${String(issuesRead)} distinct ${unit}`;
   if (stopReason === 'max_pages') {
-    return `Only the first ${String(maxIssues)} issues were read; raise maxIssues or narrow the scope.`;
+    return `The sweep reached its limit after analyzing ${count}. Narrow the scope to see more.`;
   }
   if (stopReason === 'budget') {
-    return 'The call ran out of time before every issue was read; narrow the scope.';
+    return `The call ran out of time. The analysis covers ${count}. Narrow the scope to see more.`;
   }
-  if (stopReason === 'aborted')
-    return 'The call was cancelled before every issue was read.';
+  if (stopReason === 'aborted') {
+    return `The call was cancelled. The analysis covers ${count}.`;
+  }
   return undefined;
 }
 
@@ -317,14 +320,16 @@ async function sweep(args: AnalyzeArgs, ctx: ToolCtx): Promise<Sweep> {
   const read = result.issues.slice(0, maxIssues);
   const cut = result.issues.length > maxIssues;
   const partial = result.partial || cut;
-  const stopReason = cut ? 'max_pages' : result.stopReason;
-  const capped = Math.min(maxIssues, maxPages * pageSize);
-  const note = partial ? stopNote(stopReason, capped) : undefined;
+  // Trimming the last page must not hide a cancellation or an expired deadline.
+  const stopReason = cut && !result.partial ? 'max_pages' : result.stopReason;
   const analysis = analysePortfolio(read, {
     similarity: args.similarity,
     duplicateSimilarity: args.duplicateSimilarity,
     includeSameProject: args.includeSameProject,
   });
+  // Jira can return short pages or repeat an issue. Use the same distinct
+  // count for the partial notice, the structured result and the report.
+  const note = partial ? stopNote(stopReason, analysis.issueCount) : undefined;
   const scope: PortfolioScope = {
     jql,
     issuesRead: analysis.issueCount,

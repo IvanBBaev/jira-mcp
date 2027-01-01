@@ -3216,8 +3216,12 @@ Prompts (D125):
 - **CC-1439** — scope is validated before the wire: neither `projects` nor
   `jql`, both, or `updatedWithinDays` with `jql` is a `validation` error with
   nothing sent; project keys are upper-cased, de-duplicated and quoted.
-- **CC-1440** — the sweep honours `maxIssues` and the page cap; either cut is
-  `scope.partial: true` with a note.
+- **CC-1440** — the sweep honours `maxIssues` and the page cap. Either cut sets
+  `scope.partial: true`. The note in the result and the Markdown report counts
+  the distinct issues analysed (`scope.issuesRead`), even when a page is short,
+  empty or repeats issue keys. If the last page also needs trimming when the
+  search is cancelled or runs out of time, the note and `scope.stopReason`
+  preserve the interruption.
 - **CC-1441** — a board lookup answered `permission` or `not_found` becomes a
   note and the sweep goes on; `unsupported` stops the lookups after the first
   project; any other failure (such as `auth`) fails the call.

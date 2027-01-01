@@ -253,12 +253,12 @@ test('[CC-1440] maxIssues caps the sweep and a cut is a partial scope with a not
   assert.equal(data.scope.issuesRead, 2);
   assert.equal(data.scope.partial, true);
   assert.equal(data.scope.stopReason, 'max_pages');
-  assert.match(data.scope.note ?? '', /first 2 issues/);
+  assert.match(data.scope.note ?? '', /2 distinct issues/);
   assert.equal(data.boards, undefined);
   assert.equal(fake.calls.length, 1, 'includeBoards:false sends no board lookup');
 });
 
-test('[CC-1440] a page-cap stop from the search is reported as partial', async () => {
+test('[CC-1440] the page-cap note counts issues returned on a short page', async () => {
   const fake = createFakeJiraRequest().on(SEARCH_ROUTE, jiraOk(page(ROWS, 'tok-2')));
   const data = dataOf(
     await analyzePortfolioTool.handler(
@@ -268,7 +268,46 @@ test('[CC-1440] a page-cap stop from the search is reported as partial', async (
   );
   assert.equal(data.scope.partial, true);
   assert.equal(data.scope.stopReason, 'max_pages');
-  assert.match(data.scope.note ?? '', /first 100 issues/);
+  assert.equal(data.scope.issuesRead, 2);
+  assert.match(data.scope.note ?? '', /2 distinct issues/);
+  assert.equal(fake.calls.length, 1);
+});
+
+test('[CC-1440] trimming a page with a repeated key preserves the reason for interruption', async () => {
+  const first = Array.from({ length: 100 }, (_, i) =>
+    issue(`WEB-${String(i + 1)}`, 'Export invoices'),
+  );
+  const second = [issue('WEB-100', 'Export invoices'), issue('MOB-1', 'Edit invoices')];
+  for (const reason of ['budget', 'aborted'] as const) {
+    const clock = createFakeClock(NOW);
+    const controller = new AbortController();
+    const fake = createFakeJiraRequest()
+      .enqueue(jiraOk(page(first, 'tok-2')))
+      .on(
+        (request) => {
+          clock.advance(30_000);
+          if (reason === 'aborted') controller.abort();
+          return request.path === SEARCH_JQL_PATH;
+        },
+        jiraOk(page(second, 'tok-3')),
+      );
+    const data = dataOf(
+      await analyzePortfolioTool.handler(
+        { projects: ['WEB', 'MOB'], maxIssues: 101, includeBoards: false },
+        { ...createCtx(fake.fn), clock, signal: controller.signal },
+      ),
+    );
+    assert.equal(data.scope.partial, true);
+    assert.equal(data.scope.stopReason, reason);
+    assert.equal(data.scope.issuesRead, 100);
+    assert.equal(data.analysis.issueCount, 100);
+    assert.match(
+      data.scope.note ?? '',
+      reason === 'budget' ? /ran out of time/ : /cancelled/,
+    );
+    assert.match(data.scope.note ?? '', /100 distinct issues/);
+    assert.equal(fake.calls.length, 2);
+  }
 });
 
 function boardError(
@@ -359,7 +398,7 @@ test('[CC-1443] without JIRA_REPORT_DIR the report is refused as config before a
   assert.equal(scoped.error?.kind, 'validation');
 });
 
-test('[CC-1443] the report goes through the store under a clock-derived name; keys and counts come back, not the document', async () => {
+function recordingStore() {
   const written: { name: string; text: string }[] = [];
   const store: ReportStore = {
     dir: '/reports',
@@ -372,6 +411,11 @@ test('[CC-1443] the report goes through the store under a clock-derived name; ke
       });
     },
   };
+  return { store, written };
+}
+
+test('[CC-1443] the report goes through the store under a clock-derived name; keys and counts come back, not the document', async () => {
+  const { store, written } = recordingStore();
   const fake = createFakeJiraRequest().on(SEARCH_ROUTE, jiraOk(page(ROWS)));
   const result = await reportToolOf(store)(
     { projects: ['WEB', 'MOB'], title: 'Q4 overlap', includeBoards: false },
@@ -400,24 +444,39 @@ test('[CC-1443] the report goes through the store under a clock-derived name; ke
   assert.equal(result._untrusted, undefined);
 });
 
+test('[CC-1440] partial reports count unique issues on empty pages and repeated rows', async () => {
+  const repeated = issue('WEB-1', 'Export invoices');
+  for (const [rows, count, expected] of [
+    [[], 0, '0 distinct issues.'],
+    [[repeated, repeated], 1, '1 distinct issue.'],
+  ] as const) {
+    const { store, written } = recordingStore();
+    const fake = createFakeJiraRequest().on(SEARCH_ROUTE, jiraOk(page(rows, 'tok-2')));
+    const data = dataOf(
+      await reportToolOf(store)(
+        { projects: ['WEB', 'MOB'], includeBoards: false },
+        createCtx(fake.fn, 1),
+      ),
+    );
+    assert.equal(data.scope.partial, true);
+    assert.equal(data.scope.stopReason, 'max_pages');
+    assert.equal(data.scope.issuesRead, count);
+    assert.equal(data.counts.issues, count);
+    const note = data.scope.note ?? '';
+    assert.ok(note.includes(expected));
+    assert.ok(written[0]?.text.includes(`**Incomplete sweep.** ${note}`));
+    assert.equal(fake.calls.length, 1);
+  }
+});
+
 test('the report distinguishes missing board pages from a complete empty list', async () => {
-  let document = '';
-  const store: ReportStore = {
-    dir: '/reports',
-    write(name, text) {
-      document = text;
-      return Promise.resolve({
-        name,
-        path: `/reports/${name}`,
-        bytes: Buffer.byteLength(text),
-      });
-    },
-  };
+  const { store, written } = recordingStore();
   const fake = createFakeJiraRequest()
     .on(SEARCH_ROUTE, jiraOk(page(ROWS)))
     .on(forProject('MOB'), jiraOk(boards('MOB', [], false)))
     .on(forProject('WEB'), jiraOk(boards('WEB', [])));
   dataOf(await reportToolOf(store)({ projects: ['WEB', 'MOB'] }, createCtx(fake.fn)));
+  const document = written[0]?.text ?? '';
   assert.match(document, /Board names for MOB are incomplete/);
   assert.ok(document.includes('| **MOB** | — |'));
   assert.ok(document.includes('| **WEB** | (none) |'));
