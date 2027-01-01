@@ -3187,8 +3187,9 @@ Prompts (D125):
   candidate and two finished issues are no finding. Same-project pairs only
   with `includeSameProject`; an epic never pairs with a story; an existing
   Duplicate link is reported as `linkedAs`. A summary under `MIN_TOKENS`
-  terms is never paired, and the duplicate threshold is clamped to never sit
-  below the loose one.
+  terms is never paired. Pure numbers in any script and single Unicode code
+  points do not count as terms. Mixed words such as `OAuth2` still count.
+  The duplicate threshold is clamped to never sit below the loose one.
 - **CC-1434** — a cross-project block is reported once, from the waiting side.
   A finished blocker still appears with `blockerDone: true` when only its
   outward link names the open issue. Same-project blocks and blocks whose

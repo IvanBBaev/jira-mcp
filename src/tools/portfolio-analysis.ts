@@ -301,7 +301,8 @@ function termsOf(summary: string): ReadonlyMap<string, string> {
     .toLowerCase()
     .normalize('NFKC')
     .split(/[^\p{L}\p{N}]+/u)) {
-    if (raw.length < 2 || STOP_WORDS.has(raw) || /^\d+$/u.test(raw)) continue;
+    // Measure length in Unicode code points and ignore numbers in every script.
+    if (/^.?$/u.test(raw) || STOP_WORDS.has(raw) || /^\p{N}+$/u.test(raw)) continue;
     const key = stem(raw);
     if (STOP_STEMS.has(key)) continue;
     if (!out.has(key)) out.set(key, raw);

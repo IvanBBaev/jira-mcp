@@ -322,6 +322,31 @@ test('[CC-1433] a summary under MIN_TOKENS terms is never paired, and the duplic
   assert.deepEqual(analysis.thresholds, { similarity: 0.9, duplicate: 0.9 });
 });
 
+test('[CC-1433] numeric terms and single letters cannot create portfolio pairs in another script', () => {
+  for (const suffix of ['2026', '٢٠٢٦', '२०२६', '2٠२6', '𠀀']) {
+    const summary = `Login ${suffix}`;
+    assert.deepEqual(tokenize(summary), ['login']);
+    const analysis = analysePortfolio([
+      row('WEB-1', { summary }),
+      row('MOB-1', { summary }),
+      row('API-1', { summary, done: true }),
+    ]);
+    assert.deepEqual(analysis.duplicates, []);
+    assert.deepEqual(analysis.reuse, []);
+  }
+});
+
+test('[CC-1433] localized years do not dilute the score of two shared terms', () => {
+  const analysis = analysePortfolio([
+    row('WEB-1', { summary: 'Login OAuth٢ ٢٠٢٥' }),
+    row('MOB-1', { summary: 'Login OAuth٢ ٢٠٢٦' }),
+  ]);
+  assert.deepEqual(
+    analysis.duplicates.map(({ kind, score, sharedTerms }) => [kind, score, sharedTerms]),
+    [['duplicate', 1, ['login', 'oauth٢']]],
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Dependencies and hotspots
 // ---------------------------------------------------------------------------
