@@ -3767,6 +3767,13 @@ Prompts (D125):
   an empty history does not. Malformed history blocks, entries or change
   items discarded by the public page also make the scope partial, even
   if the next page is intact. An empty array of changes is valid.
+  A possible gain with neither a usable field name nor a catalog identity
+  makes scope partial without attributing an addition to the issue.
+  Sprint `from` and `to` list positive decimal ids with no leading zeroes,
+  separated by commas. A trailing comma is valid. Missing, null and
+  empty sides mean no sprints. A malformed side (including a JSON
+  number) that leaves a possible gain undecidable makes the scope partial
+  and suppresses `committed`.
   Dated additions matched by numeric id or requested key remain visible.
 - **CC-1579** — the tool is a read in `agile` and is not on the Data Center
   allowlist.

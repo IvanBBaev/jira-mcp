@@ -430,14 +430,22 @@ test('[CC-1578] dropped history data cannot certify a complete commitment', asyn
   });
   const empty = block([]);
   const mixed = block([change, null]);
+  const unrelated = block([
+    { field: 'priority', from: '41', to: '42' },
+    { from: '42', to: '42, 43' },
+    { from: '41', to: '43' },
+  ]);
   for (const first of [
     null,
     { changeHistories: {} },
     { issueId: '10004', changeHistories: [null] },
     block(change),
     block([null]),
+    block([{ from: '41', to: '41, 42' }]),
+    block([{ field: ' ', fieldId: ' ', from: '41', to: '42' }]),
     mixed,
     empty,
+    unrelated,
   ]) {
     const page = { issueChangeLogs: [first], nextPageToken: 'next' };
     const fake = createFakeJiraRequest()
@@ -455,7 +463,7 @@ test('[CC-1578] dropped history data cannot certify a complete commitment', asyn
       data.scopeChanges.added?.map((row) => row.key),
       first === mixed ? ['SAN-2', 'SAN-4'] : ['SAN-2'],
     );
-    if (first === empty) {
+    if (first === empty || first === unrelated) {
       assert.equal(data.partial, false);
       assert.equal(data.committed?.issues, 3);
     } else {
@@ -547,6 +555,72 @@ test('[CC-1578] leading zeroes in long fractions preserve ties and returns', asy
     ]);
     assert.deepEqual(data.committed, { issues: 2, estimate: 8 });
     assert.equal(data.partial, false);
+  }
+});
+
+test('[CC-1578] unreadable Sprint changes cannot prove a gain or commitment', async () => {
+  const transition = (from: unknown, to: unknown, created = '2026-10-04T10:00:00Z') => ({
+    created,
+    items: [{ field: 'Sprint', fieldId: 'customfield_10020', from, to }],
+  });
+  const summary = async (...changeHistories: ReturnType<typeof transition>[]) => {
+    const issueChangeLogs = [
+      ...CHANGELOG.issueChangeLogs,
+      { issueId: '10001', changeHistories },
+    ];
+    const fake = createFakeJiraRequest()
+      .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+      .on(SPRINT_ROUTE, jiraOk(SPRINT))
+      .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+      .on(FIELDS_ROUTE, jiraOk(FIELDS))
+      .on(CHANGELOG_ROUTE, jiraOk({ issueChangeLogs }));
+    return dataOf(await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)));
+  };
+  const known = { key: 'SAN-2', addedAt: '2026-10-03T12:00:00.000+0000' };
+  const ambiguous = transition(42, '42, 43');
+  for (const change of [
+    ambiguous,
+    transition({}, '42'),
+    transition(['42'], '42'),
+    transition('41, invalid', '42'),
+    transition('41, , 43', '42'),
+    transition('042', '42'),
+    transition('', 42),
+    transition('41', 'invalid'),
+  ]) {
+    const data = await summary(change);
+    assert.deepEqual(data.scopeChanges.added, [known]);
+    assert.equal(data.partial, true);
+    assert.equal(data.scopeChanges.partial, true);
+    assert.match(data.scopeChanges.note ?? '', /INCOMPLETE: .*could not be read/);
+    assert.equal(data.committed, undefined);
+  }
+
+  // Keep the confirmed return even when it arrives before the unreadable change.
+  const later = transition('', '42', '2026-10-05T00:00:00Z');
+  for (const data of [await summary(ambiguous, later), await summary(later, ambiguous)]) {
+    assert.deepEqual(data.scopeChanges.added, [
+      known,
+      { key: 'SAN-1', addedAt: later.created },
+    ]);
+    assert.equal(data.scopeChanges.partial, true);
+    assert.equal(data.committed, undefined);
+  }
+
+  // A known prior membership or a known absence afterwards rules out a gain.
+  const unchanged = await summary(
+    transition('42', '42, 43'),
+    transition('42', {}),
+    transition({}, '41'),
+    transition(42, '42', START),
+  );
+  assert.equal(unchanged.partial, false);
+  assert.deepEqual(unchanged.scopeChanges.added, [known]);
+  assert.deepEqual(unchanged.committed, { issues: 3, estimate: 5.1 });
+  for (const from of [undefined, null, '', '  ', '41, ']) {
+    const data = await summary(transition(from, '41, 42'));
+    assert.equal(data.partial, false);
+    assert.deepEqual(data.committed, { issues: 2, estimate: 2.1 });
   }
 });
 

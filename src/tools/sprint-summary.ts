@@ -167,6 +167,17 @@ export function sprintIdsOf(value: unknown): readonly string[] {
     .filter((part) => part !== '');
 }
 
+/** An empty side denotes no sprints. An unreadable side proves no absence. */
+function sprintMembership(value: unknown, id: string): boolean | undefined {
+  if (value === undefined || value === null) return false;
+  if (typeof value !== 'string') return undefined;
+  if (value.trim() === '') return false;
+  // An optional trailing comma is valid. An empty id within the list is not.
+  if (/(?:^|,)\s*,/.test(value)) return undefined;
+  const ids = sprintIdsOf(value);
+  return ids.every((part) => /^[1-9]\d*$/.test(part)) ? ids.includes(id) : undefined;
+}
+
 /** One issue reduced to the row the summary lists. */
 export function rowOf(
   issue: AgileIssue,
@@ -306,39 +317,44 @@ function scanAdditions(
   startMs: number,
   sprintFieldIds: ReadonlySet<string>,
   startDate?: string,
-): { added: string | undefined; undated: boolean } {
+): { added: string | undefined; undated: boolean; unreadable: boolean } {
   const id = String(sprintId);
   let added: string | undefined;
   let undated = false;
-  let latestMs = startMs;
+  let unreadable = false;
+  let latestMs = -Infinity;
   for (const history of histories) {
     const at = history.created;
     const ms = sprintTime(at);
-    if (ms < latestMs) continue;
-    if (ms === latestMs && compareSubMillis(at, added ?? startDate) <= 0) continue;
+    // Check every relevant change, even if a later return was read first.
+    if (ms < startMs) continue;
+    if (ms === startMs && compareSubMillis(at, startDate) <= 0) continue;
     for (const item of history.items) {
       // Another custom field can also be named Sprint. Prefer the catalog
       // identity when both the catalog and this change supply one.
-      const fieldId = text(item['fieldId']);
-      const isSprint =
-        fieldId !== undefined && sprintFieldIds.size > 0
-          ? sprintFieldIds.has(fieldId)
-          : text(item['field'])?.toLowerCase() === 'sprint';
-      if (!isSprint) continue;
-      if (
-        sprintIdsOf(item['to']).includes(id) &&
-        !sprintIdsOf(item['from']).includes(id)
-      ) {
-        if (Number.isFinite(ms)) {
-          added = at;
-          latestMs = ms;
-        } else {
-          undated = true;
-        }
+      const fieldId = text(item['fieldId'])?.trim();
+      const field = text(item['field'])?.trim();
+      if (fieldId && sprintFieldIds.size > 0) {
+        if (!sprintFieldIds.has(fieldId)) continue;
+      } else if (field && field.toLowerCase() !== 'sprint') {
+        continue;
+      }
+      const before = sprintMembership(item['from'], id);
+      const after = sprintMembership(item['to'], id);
+      if (before === true || after === false) continue;
+      // An unidentified field can hide a gain but cannot prove one.
+      const identified = field || (fieldId && sprintFieldIds.size > 0);
+      if (!identified || before === undefined || after === undefined) {
+        unreadable = true;
+      } else if (!Number.isFinite(ms)) {
+        undated = true;
+      } else if (ms > latestMs || (ms === latestMs && compareSubMillis(at, added) > 0)) {
+        added = at;
+        latestMs = ms;
       }
     }
   }
-  return { added, undated };
+  return { added, undated, unreadable };
 }
 
 // ---------------------------------------------------------------------------
@@ -486,6 +502,7 @@ async function readScopeChanges(
       sprint.startDate,
     );
     if (gain.undated) undatedGain = true;
+    if (gain.unreadable) unreadable = true;
     if (gain.added !== undefined) addedAt.set(key, gain.added);
   }
   const added = [...addedAt]
