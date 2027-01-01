@@ -3730,9 +3730,10 @@ Prompts (D125):
   listed under `scopeChanges.added` and flagged on its row, and `committed` as
   all minus added. The changelog asks only for the Sprint field (found by its
   `gh-sprint` custom type), for every issue the sprint lists.
-- **CC-1575** — a sprint without a `startDate`, or `scopeChanges: false`,
-  reads neither the field catalog nor the changelog; `scopeChanges.checked`
-  is false with the reason, and `committed` is absent.
+- **CC-1575** — a future sprint, a missing or invalid `startDate`, or
+  `scopeChanges: false` skips the field catalog and changelog. A start needs
+  a real calendar date and an explicit zone. `scopeChanges.checked` is false
+  with the reason and `committed` is absent. Issue totals stay available.
 - **CC-1576** — a board that does not estimate with a field yields counts only
   (no `estimates`, no estimate ratio) and a note; a sprint with no board and
   no `boardId` skips the configuration read and says to pass one.

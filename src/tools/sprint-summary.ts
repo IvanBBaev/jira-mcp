@@ -257,12 +257,12 @@ interface HistoryLike {
   readonly items: readonly Readonly<Record<string, unknown>>[];
 }
 
-const HISTORY_TIMESTAMP =
+const SPRINT_TIMESTAMP =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
 
 /** Require an instant independent of the host zone. Jira also sends compact offsets. */
-function historyTime(value: string | undefined): number {
-  if (value === undefined || !HISTORY_TIMESTAMP.test(value)) return NaN;
+function sprintTime(value: string | undefined): number {
+  if (value === undefined || !SPRINT_TIMESTAMP.test(value)) return NaN;
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) return NaN;
   // Date.parse rolls September 31 into October. Compare the local calendar
@@ -297,7 +297,7 @@ function scanAdditions(
   let latestMs = startMs;
   for (const history of histories) {
     const at = history.created;
-    const ms = historyTime(at);
+    const ms = sprintTime(at);
     if (ms <= latestMs) continue;
     for (const item of history.items) {
       // Another custom field can also be named Sprint. Prefer the catalog
@@ -377,13 +377,16 @@ async function readScopeChanges(
   sprint: AgileSprint,
   issues: readonly AgileIssue[],
 ): Promise<{ scope: ScopeChanges; addedAt: ReadonlyMap<string, string> }> {
-  const startMs = sprint.startDate === undefined ? NaN : Date.parse(sprint.startDate);
+  const startMs = sprintTime(sprint.startDate);
   // createSprint can set a planned startDate without starting the sprint.
-  if (sprint.state?.toLowerCase() === 'future' || !Number.isFinite(startMs)) {
+  const future = sprint.state?.toLowerCase() === 'future';
+  if (future || !Number.isFinite(startMs)) {
     return {
       scope: {
         checked: false,
-        reason: 'The sprint has not started, so nothing was added after its start.',
+        reason: future
+          ? 'The sprint has not started, so nothing was added after its start.'
+          : 'Jira did not supply a valid sprint start time with a UTC offset.',
       },
       addedAt: new Map(),
     };

@@ -471,6 +471,50 @@ test('[CC-1575] a future sprint and scopeChanges:false skip the changelog reads'
   );
 });
 
+test('[CC-1575] an invalid sprint boundary cannot prove the original commitment', async () => {
+  for (const startDate of [
+    '2026-09-31T09:00:00.000Z',
+    '2026-10-01T09:00:00',
+    '2026-10-01',
+    '0',
+  ]) {
+    const fake = createFakeJiraRequest()
+      .on(SPRINT_ROUTE, jiraOk({ ...SPRINT, startDate }))
+      .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+      .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+      .on(FIELDS_ROUTE, jiraOk(FIELDS))
+      .on(CHANGELOG_ROUTE, jiraOk(CHANGELOG));
+    const data = dataOf(
+      await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+    );
+    assert.equal(data.issues.total, 4);
+    assert.equal(data.estimates?.total, 10.1);
+    assert.equal(data.scopeChanges.checked, false);
+    assert.match(data.scopeChanges.reason ?? '', /valid sprint start time/);
+    assert.equal(data.committed, undefined);
+    assert.equal(fake.calls.length, 3);
+  }
+});
+
+test('[CC-1575] a compact offset can put the start on the preceding UTC day', async () => {
+  const startDate = '2026-10-01T00:30:00+1300';
+  const fake = createFakeJiraRequest()
+    .on(SPRINT_ROUTE, jiraOk({ ...SPRINT, startDate }))
+    .on(BOARD_CONFIG_ROUTE, jiraOk(BOARD_CONFIG))
+    .on(SPRINT_ISSUES_ROUTE, jiraOk(ISSUES_PAGE))
+    .on(FIELDS_ROUTE, jiraOk(FIELDS))
+    .on(CHANGELOG_ROUTE, jiraOk(CHANGELOG));
+  const data = dataOf(
+    await sprintSummaryTool.handler({ sprintId: 42 }, createCtx(fake.fn)),
+  );
+  assert.equal(data.scopeChanges.checked, true);
+  assert.equal(data.committed?.issues, 2);
+  assert.deepEqual(
+    data.scopeChanges.added?.map((row) => row.key),
+    ['SAN-3', 'SAN-2'],
+  );
+});
+
 test('a planned start date does not establish a future sprint commitment', async () => {
   const fake = createFakeJiraRequest()
     .on(SPRINT_ROUTE, jiraOk({ ...SPRINT, state: 'future' }))
